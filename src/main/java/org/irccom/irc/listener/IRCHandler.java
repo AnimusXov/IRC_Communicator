@@ -25,6 +25,7 @@ import org.kitteh.irc.client.library.event.channel.ChannelPartEvent;
 import org.kitteh.irc.client.library.event.channel.ChannelTopicEvent;
 import org.kitteh.irc.client.library.event.channel.RequestedChannelJoinCompleteEvent;
 import org.kitteh.irc.client.library.event.client.ClientNegotiationCompleteEvent;
+import org.kitteh.irc.client.library.event.client.ClientReceiveCommandEvent;
 import org.kitteh.irc.client.library.event.client.ClientReceiveNumericEvent;
 import org.kitteh.irc.client.library.event.client.NickRejectedEvent;
 import org.kitteh.irc.client.library.event.user.PrivateCtcpQueryEvent;
@@ -188,7 +189,7 @@ public class IRCHandler {
         }
         User user = event.getUser();
         String channel = event.getChannel().getName();
-        connection.channelEvent(channel, "→ " + user.getNick() + " (" + user.getUserString() + "@" + user.getHost()
+        connection.channelEvent(channel, Message.Kind.JOIN, "→ " + user.getNick() + " (" + user.getUserString() + "@" + user.getHost()
                 + ") dołączył do " + channel);
         connection.usersChanged(channel);
     }
@@ -200,7 +201,7 @@ public class IRCHandler {
             connection.channelLeft(channel, "Opuściłeś kanał " + channel + reason(event.getMessage()));
             return;
         }
-        connection.channelEvent(channel, "← " + event.getUser().getNick() + " opuścił " + channel + reason(event.getMessage()));
+        connection.channelEvent(channel, Message.Kind.PART, "← " + event.getUser().getNick() + " opuścił " + channel + reason(event.getMessage()));
         connection.usersChanged(channel);
     }
 
@@ -209,7 +210,7 @@ public class IRCHandler {
         User user = event.getUser();
         String text = "← " + user.getNick() + " rozłączył się" + reason(event.getMessage());
         for (String channel : user.getChannels()) {
-            connection.channelEvent(channel, text);
+            connection.channelEvent(channel, Message.Kind.PART, text);
             connection.usersChanged(channel);
         }
         connection.postToOpenQuery(user.getNick(), ServerConnection.event(text));
@@ -225,7 +226,7 @@ public class IRCHandler {
             connection.channelLeft(channel, text);
             return;
         }
-        connection.channelEvent(channel, text);
+        connection.channelEvent(channel, Message.Kind.PART, text);
         connection.usersChanged(channel);
     }
 
@@ -280,7 +281,16 @@ public class IRCHandler {
         }
     }
 
-    // Ban list replies requested from the "Kanał" menu
+    // Answers to the lag PING (see LagMeter); other PONGs are ignored
+    @Handler
+    public void onCommand(ClientReceiveCommandEvent event) {
+        if ("PONG".equalsIgnoreCase(event.getCommand()) && !event.getParameters().isEmpty()) {
+            List<String> params = event.getParameters();
+            connection.pongReceived(params.get(params.size() - 1));
+        }
+    }
+
+    // Ban list replies requested with the B button or the channel's context menu
     @Handler
     public void onModeInfoList(ChannelModeInfoListEvent event) {
         if (event.getMode().getChar() == 'b') {

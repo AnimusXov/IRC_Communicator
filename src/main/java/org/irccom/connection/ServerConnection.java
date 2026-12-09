@@ -27,6 +27,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * One connection to a saved server: its Kitteh client, IRC actions, reconnect state,
@@ -37,6 +40,9 @@ import java.util.concurrent.Executor;
  * on the UI thread.
  */
 public class ServerConnection {
+
+    /** Connection status shown in the channel switcher. */
+    public enum State { CONNECTING, CONNECTED, RECONNECTING, DISCONNECTED }
 
     private static final Logger logger = LogManager.getLogger(ServerConnection.class);
     static final int BUFFER_LIMIT = 2000;
@@ -59,6 +65,9 @@ public class ServerConnection {
     private final Set<String> pendingBanLists = ConcurrentHashMap.newKeySet();
     private volatile ConnectionView view = ConnectionView.NONE;
     private volatile boolean closed;
+    private volatile State state = State.CONNECTING;
+    private volatile long lagMillis = -1;
+    private volatile ScheduledFuture<?> lagTask;
     final long createdAt = System.nanoTime();
 
     public ServerConnection(Server server, User user, Executor ui, ConversationLog log, IgnoreList ignoreList) {
@@ -222,7 +231,8 @@ public class ServerConnection {
             buffer.remove(0, buffer.size() - BUFFER_LIMIT);
         }
         log.log(server.getName(), key, message);
-        boolean counts = message.getKind() != Message.Kind.EVENT;
+        Message.Kind kind = message.getKind();
+        boolean counts = kind == Message.Kind.MESSAGE || kind == Message.Kind.ACTION || kind == Message.Kind.NOTICE;
         if (counts && !view.isDisplayed(this, key)) {
             unread.add(key.id(), message.isHighlight() || key.isQuery());
             view.conversationsChanged(this);
@@ -273,6 +283,58 @@ public class ServerConnection {
 
     public void channelEvent(String channel, String text) {
         post(ConversationKey.channel(channel), event(text));
+    }
+
+    /** A join (JOIN) or part/quit/kick (PART) line in a channel. */
+    public void channelEvent(String channel, Message.Kind kind, String text) {
+        post(ConversationKey.channel(channel), Message.of(kind, null, text, now()));
+    }
+
+    // ---------------------------------------------------------------- state and lag
+
+    public State getState() {
+        return state;
+    }
+
+    public void setState(State state) {
+        this.state = state;
+        if (state != State.CONNECTED) {
+            lagMillis = -1;
+        }
+        onUi(() -> {
+            view.stateChanged(this);
+            view.lagChanged(this);
+        });
+    }
+
+    /** Last measured lag in ms, or -1 when unknown / not connected. */
+    public long getLagMillis() {
+        return lagMillis;
+    }
+
+    /** Sends a lag PING now (when connected). */
+    public void sendLagPing() {
+        Client current = client;
+        if (current != null && state == State.CONNECTED) {
+            current.sendRawLine(LagMeter.pingLine(System.currentTimeMillis()));
+        }
+    }
+
+    /** Handles a PONG parameter; returns true if it answered our lag PING. */
+    public boolean pongReceived(String parameter) {
+        java.util.OptionalLong lag = LagMeter.parse(parameter, System.currentTimeMillis());
+        if (lag.isPresent()) {
+            lagMillis = lag.getAsLong();
+            onUi(() -> view.lagChanged(this));
+            return true;
+        }
+        return false;
+    }
+
+    /** Measures the lag every {@value LagMeter#INTERVAL_SECONDS} seconds. */
+    public void startLagMeter(ScheduledExecutorService scheduler) {
+        lagTask = scheduler.scheduleWithFixedDelay(this::sendLagPing, LagMeter.INTERVAL_SECONDS,
+                LagMeter.INTERVAL_SECONDS, TimeUnit.SECONDS);
     }
 
     /** Shows a line in the server tab and every joined channel. */
@@ -390,6 +452,12 @@ public class ServerConnection {
     /** Disconnects for good (no reconnect) and flushes the logs. */
     public void shutdown(String reason) {
         reconnectPolicy.setEnabled(false);
+        ScheduledFuture<?> task = lagTask;
+        if (task != null) {
+            task.cancel(false);
+        }
+        state = State.DISCONNECTED;
+        lagMillis = -1;
         Client current = client;
         if (current != null) {
             try {

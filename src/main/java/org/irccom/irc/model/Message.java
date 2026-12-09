@@ -30,7 +30,11 @@ public class Message {
         /** {@code -nick- text} */
         NOTICE,
         /** join/part/quit/nick/mode lines and local information */
-        EVENT
+        EVENT,
+        /** someone joined ("-->" in the message view) */
+        JOIN,
+        /** someone left: part, quit or kick ("<--" in the message view) */
+        PART
     }
 
     /** A line read back from a log file (already formatted, including its time). */

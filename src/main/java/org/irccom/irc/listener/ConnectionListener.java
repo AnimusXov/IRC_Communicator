@@ -38,6 +38,7 @@ public class ConnectionListener {
         String reason = cause == null || cause.isEmpty() ? "" : " (" + cause + ")";
         if (!policy.isEnabled() || !event.canAttemptReconnect() || connection.isClosed()) {
             event.setAttemptReconnect(false);
+            connection.setState(ServerConnection.State.DISCONNECTED);
             logger.info("Disconnected from {}{}", connection, reason);
             connection.broadcast("Rozłączono z serwerem" + reason + ". Wpisz /reconnect, aby połączyć ponownie.");
             return;
@@ -45,6 +46,7 @@ public class ConnectionListener {
         int delay = policy.nextDelayMillis();
         event.setAttemptReconnect(true);
         event.setReconnectionDelay(delay);
+        connection.setState(ServerConnection.State.RECONNECTING);
         logger.warn("Connection to {} lost{}, reconnecting in {} s", connection, reason, delay / 1000);
         connection.broadcast("Utracono połączenie z serwerem" + reason + ". Ponowna próba za " + delay / 1000 + " s.");
     }
@@ -53,6 +55,8 @@ public class ConnectionListener {
     public void onConnected(ClientNegotiationCompleteEvent event) {
         connection.reconnectPolicy().connected();
         connection.reconnectPolicy().setEnabled(true);
+        connection.setState(ServerConnection.State.CONNECTED);
+        connection.sendLagPing();
         connection.broadcast("Połączono z serwerem " + event.getServerInfo().getAddress().orElse(""));
         if (connectedBefore) {
             for (String channel : connection.joinedChannels()) {
