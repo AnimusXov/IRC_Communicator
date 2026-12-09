@@ -27,10 +27,11 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
     public Optional<Server> get(int id) {
         return connection.flatMap(conn -> {
             Optional<Server> server = Optional.empty();
-            String sql = "SELECT * FROM server WHERE id = " + id;
+            String sql = "SELECT * FROM server WHERE id = ?";
 
-            try (Statement statement = conn.createStatement();
-                 ResultSet resultSet = statement.executeQuery(sql)) {
+            try (PreparedStatement statement = conn.prepareStatement(sql)) {
+                statement.setInt(1, id);
+                try (ResultSet resultSet = statement.executeQuery()) {
 
                 if (resultSet.next()) {
                     String name = resultSet.getString("name");
@@ -40,6 +41,7 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
                     server = Optional.of(new Server(id, name, ip, port));
 
                     logger.info("Znaleziono {0} w bazie danych" + server.get());
+                }
                 }
             } catch (SQLException ex) {
                 logger.log(Level.FATAL, (Message) null, ex);

@@ -29,10 +29,11 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
     public Optional<User> get(int id) {
         return connection.flatMap(conn -> {
             Optional<User> user = Optional.empty();
-            String sql = "SELECT * FROM user WHERE id = " + id;
+            String sql = "SELECT * FROM user WHERE id = ?";
 
-            try (Statement statement = conn.createStatement();
-                 ResultSet resultSet = statement.executeQuery(sql)) {
+            try (PreparedStatement statement = conn.prepareStatement(sql)) {
+                statement.setInt(1, id);
+                try (ResultSet resultSet = statement.executeQuery()) {
 
                 if (resultSet.next()) {
                     String nickname = resultSet.getString("nickname");
@@ -45,6 +46,7 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
                     user = Optional.of(new User(id, nickname, alt_nickname, real_name, username , password, channel));
 
                     logger.log(Level.INFO,"Znaleziono {0} w bazie danych " + user.get());
+                }
                 }
             } catch (SQLException ex) {
                 logger.log(Level.ERROR, (Message) null, ex);

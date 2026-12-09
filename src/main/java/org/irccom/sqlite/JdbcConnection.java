@@ -3,6 +3,7 @@ package org.irccom.sqlite;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -12,16 +13,50 @@ public class JdbcConnection {
     private static final Logger LOGGER = Logger.getLogger(JdbcConnection.class.getName());
     private static Optional<Connection> connection = Optional.empty();
 
+    // config.db is not committed (it holds saved IRC passwords), so the schema
+    // is created on first launch.
+    private static final String[] SCHEMA = {
+            "CREATE TABLE IF NOT EXISTS preference (\n"
+                    + "    id    int not null constraint preference_pk primary key,\n"
+                    + "    color text\n"
+                    + ")",
+            "CREATE TABLE IF NOT EXISTS server (\n"
+                    + "    id   integer primary key,\n"
+                    + "    name text not null,\n"
+                    + "    ip   text not null,\n"
+                    + "    port text not null\n"
+                    + ")",
+            "CREATE TABLE IF NOT EXISTS user (\n"
+                    + "    id           int not null references server,\n"
+                    + "    nickname     text,\n"
+                    + "    alt_nickname text,\n"
+                    + "    real_name    text,\n"
+                    + "    username     text,\n"
+                    + "    password     text,\n"
+                    + "    channel      text\n"
+                    + ")"
+    };
+
     public static Optional<Connection> getConnection() {
         if (!connection.isPresent()) {
             String url = "jdbc:sqlite:config.db";
             try {
-                connection = Optional.ofNullable(DriverManager.getConnection(url));
+                Connection conn = DriverManager.getConnection(url);
+                createSchemaIfMissing(conn);
+                connection = Optional.of(conn);
             } catch (SQLException ex) {
                 LOGGER.log(Level.SEVERE, null, ex);
             }
         }
 
         return connection;
+    }
+
+    private static void createSchemaIfMissing(Connection conn) throws SQLException {
+        try (Statement statement = conn.createStatement()) {
+            for (String ddl : SCHEMA) {
+                statement.execute(ddl);
+            }
+        }
     }
 }
