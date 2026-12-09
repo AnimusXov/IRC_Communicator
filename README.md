@@ -13,9 +13,14 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
   (name, host, port). A server can't be saved if another saved server already has
   the same name (case-insensitive) or the same host and port. Name and host are
   required.
-- **Per-server user settings** ("Dane Użytkownika"): nickname, alternative nickname,
-  real name, username, password and a list of channels to join automatically on
-  connect. Save the server first; the settings are stored per server.
+- **Per-server settings**: TLS on/off ("Szyfrowanie (TLS)" checkbox on the server
+  tab) and, under "Dane Użytkownika", nickname, alternative nickname, real name,
+  username, password, login method and a list of channels to join automatically
+  on connect. Save the server first; the user settings are stored per server.
+- **Login methods** (per server): none, server password (`PASS`), SASL PLAIN
+  (account = saved nickname; only over TLS) or NickServ (`IDENTIFY <password>` is
+  sent to NickServ after registering, and again after every reconnect). See
+  [Connection security](#connection-security).
 - **Quick connect**: if a server has no saved user settings, the nickname,
   alternative nickname and username typed on the start screen are used. When the
   nickname or username is empty, a random `GuestNNNN` name is used.
@@ -26,14 +31,30 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
   it's in use), the client switches to the alternative nickname. If that is
   rejected too, the IRC library appends a character to the nick.
 - **Main window**
-  - "Serwer" tab with server messages (MOTD, notices, WHOIS replies, ...).
+  - "Serwer" tab with numeric replies (MOTD, WHOIS, `/list`, errors, ...), server
+    notices, invites and notices from services such as NickServ.
   - "Kanał" tab: double-click a channel in the left list to show it. Right-click a
-    channel to leave it ("Odłącz"). The "Dodaj" button joins a new channel.
+    channel to leave it ("Odłącz"). The "Dodaj" button joins a new channel. The
+    first channel joined is shown automatically.
+  - Joins, parts, quits, kicks, nick changes, mode and topic changes are shown as
+    grey lines in the affected channels, and the user list follows them.
+  - `/me` actions are shown as `* nick text`, notices as `-nick- text`.
+  - Messages that mention your nickname (as a whole word) get a yellow background.
+  - Channels and private conversations that aren't on screen show unread counts:
+    `#channel (3)` in the channel list, a badge on the tab. Red means a mention or a
+    private message.
+  - mIRC formatting codes are rendered: bold, italic, underline and the 16
+    foreground colours. Background colours and reverse are not drawn; the codes
+    themselves are never shown.
+  - Input field: **Tab** completes nicknames from the current channel (press again
+    to cycle), **Up/Down** browse what you typed in this session. A line starting
+    with `//` sends the text with one leading `/`.
   - User list with mode prefixes (`~ & @ % +`) and configurable colours. Right-click
     a user to open a private conversation, request WHOIS, kick, give operator
     status (+o), or ban ("Zbanuj": sets `+b nick!*@host`, or `nick!*@*` when the host
     isn't known, then kicks the user).
-  - Private conversations open in their own tabs, both incoming and outgoing.
+  - Private conversations open in their own tabs, both incoming and outgoing. Away
+    replies are shown in the conversation with that user.
   - "Kanał" menu: change the topic, toggle protected topic (`+t`) and no external
     messages (`+n`), set or remove the channel key (`+k`; leave the field empty to
     remove it), and show the ban list (with an option to remove a ban).
@@ -45,18 +66,43 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
 - Every window uses the JMetro light theme, with the app's own colours on top.
 - Closing the app ("Wyjście" on the start screen, "JFFX → Wyjdź", or closing the
   window) disconnects from the server first.
+- **Reconnect**: when the connection drops, a message appears in the server tab
+  and every channel, and the client reconnects automatically after 5 s, 10 s,
+  20 s, ... up to 5 minutes between attempts. Channels that were open are joined
+  again. `/quit` disconnects without reconnecting; `/reconnect` connects again.
 - Replies to CTCP `VERSION`, `TIME`, `FINGER` and `PING` queries.
 
 ### Commands
 
-Type commands into the message field:
+Type commands into the message field. "Current channel" means the channel shown
+in the "Kanał" tab while that tab is selected.
 
-| Command          | Effect                                          |
-|------------------|-------------------------------------------------|
-| `/join #channel` | Join a channel (`#` is added if it's missing).  |
+| Command | Effect |
+|---------|--------|
+| `/join #channel` | Join a channel (`#` is added if it's missing). |
+| `/part [#channel] [reason]` | Leave a channel (default: current channel). |
+| `/msg <nick\|#channel> <text>` | Send a message. |
+| `/query <nick> [text]` | Open a private conversation tab, optionally sending a message. |
+| `/me <action>` | Send an action (CTCP ACTION) to the current channel or conversation. |
+| `/notice <target> <text>` | Send a notice. |
+| `/nick <newnick>` | Change your nickname. |
+| `/topic [#channel] [text]` | Show the topic, or set it when text is given. |
+| `/whois <nick>` | Request WHOIS (the reply appears in the server tab). |
+| `/kick <nick> [reason]` | Kick from the current channel. |
+| `/ban <nick>` | Ban `nick!*@host` (`nick!*@*` if the host is unknown) in the current channel. |
+| `/mode <target> [modes...]` | Show or change modes (sent as `MODE`). |
+| `/invite <nick> [#channel]` | Invite to a channel (default: current channel). |
+| `/away [message]` | Set away; without a message, mark yourself back. |
+| `/list [params]` | Request the channel list (printed in the server tab). |
+| `/ignore [nick]` | Ignore a nick for this session (without a nick: show the list). |
+| `/unignore <nick>` | Stop ignoring a nick. |
+| `/quote <line>`, `/raw <line>` | Send a raw IRC line. |
+| `/quit [reason]` | Disconnect; the application stays open. |
+| `/reconnect` | Connect again after `/quit` or a failed reconnect. |
+| `/help` | List the commands. |
 
-Only `/join` is implemented. Other commands show "Nieznana komenda" (unknown
-command) in the server tab. They aren't sent to the server.
+Commands are case-insensitive. Lines containing CR/LF are rejected. Unknown
+commands show "Nieznana komenda" in the current tab and are not sent.
 
 ## Tech stack
 
@@ -135,8 +181,8 @@ The database stores:
 
 | Table        | Contents                                                                        |
 |--------------|---------------------------------------------------------------------------------|
-| `server`     | id, display name, host, port                                                    |
-| `user`       | settings per server id: nickname, alternative nickname, real name, username, **password**, auto-join channels |
+| `server`     | id, display name, host, port, TLS flag                                          |
+| `user`       | settings per server id: nickname, alternative nickname, real name, username, **password**, auto-join channels, login method |
 | `preference` | nickname colour settings                                                        |
 
 > **Warning: passwords are stored in plain text.** The password from the user
@@ -147,20 +193,26 @@ The database stores:
 > belong to any server (older versions could leave these behind). `*.db` is in
 > `.gitignore`. Never commit or share this file.
 
-The saved password is sent as the IRC **server password** (`PASS`) when you
-connect. Many networks accept this as a NickServ login.
+How the saved password is used depends on the server's login method (see below).
+All password access goes through one interface (`PasswordStore`), so the storage
+can be changed without touching the rest of the code.
 
 ## Connection security
 
-The `server` table doesn't have a TLS setting, so the port decides:
+TLS is a per-server checkbox ("Szyfrowanie (TLS)"). Servers saved by older
+versions are migrated with TLS on for port 6697 and off for every other port,
+which is how the port used to be interpreted. An empty or invalid port means 6697
+with TLS and 6667 without.
 
-- port **6697** (the standard IRC-over-TLS port): TLS
-- any other port (for example 6667): **plaintext**
+| Login method | What is sent | Without TLS |
+|--------------|--------------|-------------|
+| Brak (none) | nothing | - |
+| Hasło serwera (PASS) | the password as the server password; many networks treat it as a NickServ login | asks for confirmation first |
+| SASL PLAIN | SASL login with the saved nickname as account | not used: you're asked whether to connect without logging in |
+| NickServ IDENTIFY | `IDENTIFY <password>` to NickServ after connecting | asks for confirmation first |
 
-An empty or invalid port means 6697 with TLS. Use 6697 when the network supports
-it. On a plaintext connection, everything is sent unencrypted, including the
-server password and NickServ commands. The app logs a warning when it sends a
-password over plaintext.
+On a plaintext connection everything is sent unencrypted, including passwords and
+NickServ commands. Use TLS whenever the network supports it.
 
 Link previews are fetched automatically. When someone posts an http(s) link in a
 channel you've joined, your machine sends a request to that host. Downloads have
@@ -174,35 +226,36 @@ traffic includes NickServ commands, so don't share that log.
 
 ## Known limitations / TODO
 
-- Channel operator actions (ban, kick, +o, +t/+n/+k, ban list) and the nickname
-  fallback haven't been tested against a live IRC server.
+- Most IRC behaviour (operator actions, SASL/NickServ login, reconnect, event
+  display) is unit-tested against fakes but hasn't been tested against a live IRC
+  server.
+- Only one network connection at a time. No chat logging to disk, no channel list
+  browser window (`/list` prints to the server tab), no DCC.
+- The ignore list only lasts for the session.
+- Channel keys aren't remembered for re-joining after a reconnect.
 - The +t/+n menu items toggle based on the modes the client knows about. They
   don't show the current state.
-- Only one network connection at a time. Disconnects and reconnects aren't
-  shown in the UI.
-- Join/part/quit/nick events aren't shown as messages. The user list updates only
-  for joins, kicks and nick changes in the channel you're viewing.
-- Text typed in the "Serwer" tab is ignored (only `/` commands work there).
+- Text typed in the "Serwer" tab is not sent (use `/msg` or `/quote`).
 - Image previews are downloaded on the IRC event thread or the UI thread. A slow
   host can delay the UI for up to the timeout.
-- Commands other than `/join` aren't implemented yet.
-- No automated UI tests. The unit tests cover only small helpers.
+- Message buffers keep the last 2000 lines per conversation, in memory only.
 
 ## Project structure
 
 ```
 src/main/java/org/irccom/
 ├── App.java, Launcher.java     JavaFX application and plain main class for the jar
+├── chat/                       formatting codes, highlights, nick completion, input history, unread counts, ignore list
 ├── controller/                 FXML controllers (start screen, main window, server editor, settings)
-│   ├── custom/                 list cells / comparators
+│   ├── custom/                 list cells (incl. MessageCell) / comparators
 │   ├── factory/                dialogs, windows, image previews
 │   ├── model/                  UI model (user + mode prefix)
 │   └── preset/                 colour configuration
 ├── helper/                     small utilities (theme, colour conversion, URL validation, shared state)
-├── irc/                        connection setup (Connect), slash commands (UserCommand), mode helpers
-│   ├── listener/               Kitteh event handlers (IRCHandler, NickFallbackListener)
+├── irc/                        connection setup (Connect), login policy, slash commands (UserCommand, CommandContext, IrcActions), reconnect policy
+│   ├── listener/               Kitteh event handlers (IRCHandler, ConnectionListener, NickFallbackListener, NickServIdentifyListener)
 │   └── model/                  chat message / channel models
-└── sqlite/                     config.db location, JDBC connection, schema and DAOs for server/user/preference
+└── sqlite/                     config.db location, schema migration, DAOs, PasswordStore
 src/main/resources/
 ├── fxml/                       window layouts
 ├── stylesheet/                 CSS
