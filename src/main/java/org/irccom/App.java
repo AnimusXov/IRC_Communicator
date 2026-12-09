@@ -16,6 +16,7 @@ import org.irccom.connection.ServerConnection;
 import org.irccom.controller.MainWindowController;
 import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
+import org.irccom.sqlite.SqliteIgnoreStore;
 
 import java.io.IOException;
 
@@ -49,8 +50,9 @@ public class App extends Application {
     /** All open connections. */
     public static synchronized ConnectionManager connections() {
         if (connections == null) {
+            SqliteIgnoreStore ignoreStore = new SqliteIgnoreStore();
             connections = new ConnectionManager(new Connect()::connect, Platform::runLater, ConversationLog.NONE,
-                    serverId -> new IgnoreList());
+                    serverId -> new IgnoreList(ignoreStore, serverId));
         }
         return connections;
     }
