@@ -21,6 +21,7 @@ import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.GlobalInstances;
 import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
+import org.irccom.irc.LoginPolicy;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.irccom.sqlite.GenericDao;
@@ -107,7 +108,25 @@ public class MenuController {
                 user.setAlt_nickname(alt_nickname.getText());
                 user.setUsername(username.getText());
             }
-            conn.connect(server, user, savedUser.isPresent());
+            boolean useLogin = true;
+            if (savedUser.isPresent()) {
+                LoginPolicy.Decision decision = LoginPolicy.decide(user.getAuthMethod(), server.isSecure(),
+                        user.getPassword() != null && !user.getPassword().isEmpty());
+                if (decision == LoginPolicy.Decision.CONFIRM_PLAINTEXT
+                        && !DialogWindowFactory.showConfirmDialog("Połączenie bez szyfrowania",
+                        "Połączenie z serwerem " + server.getName() + " nie używa TLS. Zapisane hasło zostanie "
+                                + "wysłane jako zwykły tekst i może zostać przechwycone. Czy kontynuować?")) {
+                    return;
+                }
+                if (decision == LoginPolicy.Decision.SASL_NEEDS_TLS) {
+                    if (!DialogWindowFactory.showConfirmDialog("Logowanie SASL",
+                            "Logowanie SASL jest dostępne tylko przez TLS. Czy połączyć bez logowania?")) {
+                        return;
+                    }
+                    useLogin = false;
+                }
+            }
+            conn.connect(server, user, savedUser.isPresent(), useLogin);
             openNewWindow("main_window.fxml", true, "JFFX");
         }
     }

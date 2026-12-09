@@ -8,6 +8,8 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableSet;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.layout.StackPane;
 import org.irccom.controller.custom.ChannelCellFactory;
@@ -16,6 +18,7 @@ import org.irccom.helper.Converter;
 import org.irccom.helper.GlobalInstances;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
+import org.irccom.sqlite.AuthMethod;
 import org.irccom.sqlite.GenericDao;
 import org.irccom.sqlite.ServerGenericDaoImpl;
 import org.irccom.sqlite.UserGenericDaoImpl;
@@ -36,6 +39,8 @@ public class NewServerController   {
     public JFXTextField newServerRealName;
     public JFXTextField newServerUsername;
     public JFXPasswordField newServerPassword;
+    public CheckBox newServerSecure;
+    public ChoiceBox<AuthMethod> newServerAuthMethod;
     public JFXListView<String> autoJoinChannelsListView;
     public JFXButton saveAutoJoinChannelsButton;
 
@@ -76,10 +81,11 @@ public class NewServerController   {
         return savedServerId;
     }
     private void saveNewSever(boolean isUpdate){
-        Server server = new Server(
+        Server server = new Server(0,
                 newServerName.getText(),
                 newServerIpAddress.getText(),
-                newServerPort.getText()
+                newServerPort.getText(),
+                newServerSecure.isSelected()
         );
         if(server.getName().trim().isEmpty() || server.getIp().trim().isEmpty()) {
             DialogWindowFactory.showError("Błąd", "Podaj nazwę i adres serwera.");
@@ -110,6 +116,7 @@ public class NewServerController   {
         user.setRealname(newServerRealName.getText());
         user.setUsername(newServerUsername.getText());
         user.setPassword(newServerPassword.getText());
+        user.setAuthMethod(newServerAuthMethod.getValue());
 
         // read the list view directly so edited and removed channels are saved too
         if(!autoJoinChannelsListView.getItems().isEmpty()) {
@@ -147,6 +154,7 @@ public class NewServerController   {
         newServerName.setText(helper.getSelectedServerServer().getName());
         newServerIpAddress.setText(helper.getSelectedServerServer().getIp());
         newServerPort.setText(helper.getSelectedServerServer().getPort());
+        newServerSecure.setSelected(helper.getSelectedServerServer().isSecure());
         Optional<User> user  = USER_DAO.get(helper.getSelectedServerServer().getId());
         user.ifPresent(value -> {
              newServerNickname.setText(value.getNickname());
@@ -154,6 +162,7 @@ public class NewServerController   {
              newServerRealName.setText(value.getRealname());
              newServerUsername.setText(value.getUsername());
              newServerPassword.setText(value.getPassword());
+             newServerAuthMethod.setValue(value.getAuthMethod());
              if(value.getChannels()!=null) {
                  channelsSet.addAll(converter.stringToArray(value.getChannels()));
                  autoJoinChannelsListView.setItems(FXCollections.observableArrayList(channelsSet));
@@ -171,6 +180,8 @@ public class NewServerController   {
     autoJoinChannelsListView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
     autoJoinChannelsListView.setCellFactory(new ChannelCellFactory());
     autoJoinChannelsListView.setItems(FXCollections.observableArrayList(channelsSet));
+    newServerAuthMethod.setItems(FXCollections.observableArrayList(AuthMethod.values()));
+    newServerAuthMethod.setValue(AuthMethod.SERVER_PASSWORD);
 
     afterInitialize();
     }

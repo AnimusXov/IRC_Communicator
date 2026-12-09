@@ -1,5 +1,7 @@
 package org.irccom.sqlite.model;
 
+import org.irccom.sqlite.AuthMethod;
+
 public class User {
     int id;
     String nickname;
@@ -8,6 +10,7 @@ public class User {
     String username;
     String password;
     String channels;
+    AuthMethod authMethod = AuthMethod.SERVER_PASSWORD;
 
     public User(int id, String nickname, String alt_nickname, String realname, String username, String password, String channels) {
         this.id = id;
@@ -110,5 +113,13 @@ public class User {
 
     public void setChannels(String channels) {
         this.channels = channels;
+    }
+
+    public AuthMethod getAuthMethod() {
+        return authMethod;
+    }
+
+    public void setAuthMethod(AuthMethod authMethod) {
+        this.authMethod = authMethod == null ? AuthMethod.SERVER_PASSWORD : authMethod;
     }
 }
