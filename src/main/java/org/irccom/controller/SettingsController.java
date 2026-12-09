@@ -4,6 +4,10 @@ import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXColorPicker;
 import com.jfoenix.controls.JFXMasonryPane;
 import javafx.fxml.FXML;
+import javafx.scene.control.CheckBox;
+import org.irccom.App;
+import org.irccom.logs.LogSettings;
+import org.irccom.sqlite.SettingsDao;
 import javafx.stage.Stage;
 import org.irccom.controller.preset.Config;
 import org.irccom.helper.Converter;
@@ -24,10 +28,15 @@ public JFXColorPicker halfOpColour;
 public JFXColorPicker ircAdminColour;
 public JFXColorPicker myColour;
 public JFXColorPicker otherUsers;
+public CheckBox logEnabled;
+public CheckBox logServerTab;
 private final GenericDao<Preference,Integer> PREFERENCE_DAO = new PreferenceGenericDaoImpl();
 
 public void initialize(){
 	getDefaultSettings();
+	logEnabled.setSelected(App.logSettings().isEnabled());
+	logServerTab.setSelected(App.logSettings().isServerTab());
+	logServerTab.disableProperty().bind(logEnabled.selectedProperty().not());
 }
 
 private void getDefaultSettings(){
@@ -65,6 +74,12 @@ private void putColoursValuesToUserHashMap(){
 
 @FXML
 private void handleSaveSettingsButtonAction(){
+	LogSettings logSettings = App.logSettings();
+	logSettings.setEnabled(logEnabled.isSelected());
+	logSettings.setServerTab(logServerTab.isSelected());
+	SettingsDao settings = new SettingsDao();
+	settings.setBoolean(LogSettings.ENABLED_KEY, logEnabled.isSelected());
+	settings.setBoolean(LogSettings.SERVER_TAB_KEY, logServerTab.isSelected());
 	putColoursValuesToUserHashMap();
 	if(!PREFERENCE_DAO.get(1).isPresent()) {
 	PREFERENCE_DAO.delete(new Preference(1,""));

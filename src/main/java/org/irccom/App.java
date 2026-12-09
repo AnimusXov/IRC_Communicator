@@ -11,14 +11,21 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.irccom.chat.IgnoreList;
 import org.irccom.connection.ConnectionManager;
-import org.irccom.connection.ConversationLog;
 import org.irccom.connection.ServerConnection;
 import org.irccom.controller.MainWindowController;
 import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
+import org.irccom.logs.ChatLogWriter;
+import org.irccom.logs.ChatLogger;
+import org.irccom.logs.LogSettings;
+import org.irccom.sqlite.ConfigLocation;
+import org.irccom.sqlite.SettingsDao;
 import org.irccom.sqlite.SqliteIgnoreStore;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Clock;
 
 /**
  * The JavaFX application. Holds the application-wide objects: the connection manager,
@@ -29,6 +36,8 @@ public class App extends Application {
     private static final Logger logger = LogManager.getLogger(App.class);
 
     private static ConnectionManager connections;
+    private static ChatLogger chatLogger;
+    private static LogSettings logSettings;
     private static Stage mainStage;
     private static MainWindowController mainController;
     private static HostServices hostServices;
@@ -51,10 +60,35 @@ public class App extends Application {
     public static synchronized ConnectionManager connections() {
         if (connections == null) {
             SqliteIgnoreStore ignoreStore = new SqliteIgnoreStore();
-            connections = new ConnectionManager(new Connect()::connect, Platform::runLater, ConversationLog.NONE,
+            connections = new ConnectionManager(new Connect()::connect, Platform::runLater, chatLogger(),
                     serverId -> new IgnoreList(ignoreStore, serverId));
         }
         return connections;
+    }
+
+    /** Logging options (loaded from the settings table). */
+    public static synchronized LogSettings logSettings() {
+        if (logSettings == null) {
+            SettingsDao settings = new SettingsDao();
+            logSettings = new LogSettings(settings.getBoolean(LogSettings.ENABLED_KEY, true),
+                    settings.getBoolean(LogSettings.SERVER_TAB_KEY, false));
+        }
+        return logSettings;
+    }
+
+    /** Chat logs in {@code <config folder>/logs}. */
+    public static synchronized ChatLogger chatLogger() {
+        if (chatLogger == null) {
+            Path base;
+            try {
+                base = ConfigLocation.directory().resolve("logs");
+            } catch (IOException e) {
+                base = Paths.get(System.getProperty("user.home"), "irc-communicator-logs");
+                logger.warn("Could not create the configuration folder, logging to {}", base);
+            }
+            chatLogger = new ChatLogger(base, logSettings(), new ChatLogWriter(), Clock.systemDefaultZone());
+        }
+        return chatLogger;
     }
 
     public static HostServices hostServices() {
@@ -99,6 +133,9 @@ public class App extends Application {
         try {
             if (connections != null) {
                 connections.shutdownAll("Bye");
+            }
+            if (chatLogger != null) {
+                chatLogger.close();
             }
         } catch (RuntimeException e) {
             logger.warn("Error while disconnecting: {}", e.toString());

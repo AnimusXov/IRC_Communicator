@@ -50,6 +50,7 @@ import org.irccom.irc.CommandContext;
 import org.irccom.irc.IrcActions;
 import org.irccom.irc.UserCommand;
 import org.irccom.irc.model.Message;
+import org.irccom.logs.LogRedactor;
 import org.kitteh.irc.client.library.Client;
 import org.kitteh.irc.client.library.element.Channel;
 import org.kitteh.irc.client.library.element.User;
@@ -58,6 +59,8 @@ import org.kitteh.irc.client.library.element.mode.ModeStatus;
 
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -618,7 +621,8 @@ public class MainWindowController implements CommandContext, ConnectionView, Con
         if (current == null) {
             return;
         }
-        Message message = ownMessage(Message.Kind.MESSAGE, target, text);
+        // passwords for services (NickServ IDENTIFY ...) are never shown or logged
+        Message message = ownMessage(Message.Kind.MESSAGE, target, LogRedactor.redactOutgoing(target, text));
         ConversationKey channel = ConversationKey.channel(target);
         ConversationKey query = ConversationKey.query(target);
         if (current.buffer(channel) != null) {
@@ -705,6 +709,18 @@ public class MainWindowController implements CommandContext, ConnectionView, Con
     }
 
     // Open colour preference window
+    @FXML
+    private void onOpenLogFolderMenuItemClicked(ActionEvent event) {
+        Path folder = App.chatLogger().getBase();
+        try {
+            Files.createDirectories(folder);
+            App.hostServices().showDocument(folder.toUri().toString());
+        } catch (IOException | RuntimeException e) {
+            logger.warn("Could not open the log folder: {}", e.toString());
+            DialogWindowFactory.showInfo("Folder logów", "Logi są zapisywane w folderze:\n" + folder);
+        }
+    }
+
     @FXML
     private void onPreferencesMenuItemClicked(ActionEvent event) throws IOException {
         new SceneFactory().openNewWindow("settings.fxml", "Preferencje");

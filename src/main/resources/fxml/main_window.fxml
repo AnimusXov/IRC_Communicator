@@ -92,6 +92,7 @@
                                 <Menu mnemonicParsing="false" text="Ustawienia">
                                     <items>
                                         <MenuItem fx:id="preferenceMenuItem" mnemonicParsing="false" onAction="#onPreferencesMenuItemClicked" text="Preferencje" />
+                                        <MenuItem mnemonicParsing="false" onAction="#onOpenLogFolderMenuItemClicked" text="Otwórz folder logów" />
                                     </items>
                                 </Menu>
                         <Menu mnemonicParsing="false" text="Serwer">
