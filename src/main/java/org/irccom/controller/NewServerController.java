@@ -16,6 +16,7 @@ import org.irccom.controller.custom.ChannelCellFactory;
 import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.Converter;
 import org.irccom.helper.GlobalInstances;
+import org.irccom.passwords.Passwords;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.irccom.sqlite.AuthMethod;
@@ -27,6 +28,10 @@ import org.irccom.sqlite.UserGenericDaoImpl;
 import java.util.Optional;
 
 public class NewServerController   {
+
+    static final String FALLBACK_EXPLANATION = "Systemowy magazyn haseł (Menedżer poświadczeń Windows, pęk kluczy macOS "
+            + "lub Secret Service w Linuksie) jest niedostępny. Hasła nie są zapisywane na dysku: program pamięta je "
+            + "tylko do zamknięcia i zapyta o hasło przy następnym połączeniu.";
 
     public JFXButton addNewChannelButton;
     Converter converter = new org.irccom.helper.Converter();
@@ -40,6 +45,7 @@ public class NewServerController   {
     public JFXTextField newServerUsername;
     public JFXPasswordField newServerPassword;
     public CheckBox newServerSecure;
+    public CheckBox newServerClearPassword;
     public ChoiceBox<AuthMethod> newServerAuthMethod;
     public JFXListView<String> autoJoinChannelsListView;
     public JFXButton saveAutoJoinChannelsButton;
@@ -115,7 +121,9 @@ public class NewServerController   {
         user.setAlt_nickname(newServerAlternativeNickname.getText());
         user.setRealname(newServerRealName.getText());
         user.setUsername(newServerUsername.getText());
+        // an empty field keeps the stored password; the checkbox removes it
         user.setPassword(newServerPassword.getText());
+        user.setClearPassword(newServerClearPassword.isSelected());
         user.setAuthMethod(newServerAuthMethod.getValue());
 
         // read the list view directly so edited and removed channels are saved too
@@ -133,12 +141,31 @@ public class NewServerController   {
         }
         int serverId = id.get();
         user.setId(serverId);
-        if(USER_DAO.get(serverId).isPresent()) {
-            USER_DAO.update(user);
+        Passwords passwords = Passwords.get();
+        if(!newServerPassword.getText().isEmpty() && passwords.shouldExplainFallback()) {
+            DialogWindowFactory.showInfo("Magazyn haseł niedostępny", FALLBACK_EXPLANATION);
         }
-        else {
-            USER_DAO.save(user);
+        try {
+            if(USER_DAO.get(serverId).isPresent()) {
+                USER_DAO.update(user);
+            }
+            else {
+                USER_DAO.save(user);
+            }
+        } catch (IllegalStateException e) {
+            DialogWindowFactory.showError("Błąd", e.getMessage());
+            return;
         }
+        showPasswordState(passwords.store().getPassword(serverId).isPresent());
+    }
+
+    /** Shows whether a password is stored, without putting it into the field. */
+    private void showPasswordState(boolean stored){
+        newServerPassword.clear();
+        newServerPassword.setPromptText(stored ? "Hasło " + Passwords.get().storedHint() : "Hasło");
+        newServerClearPassword.setSelected(false);
+        newServerClearPassword.setVisible(stored);
+        newServerClearPassword.setManaged(stored);
     }
 
     @FXML
@@ -161,7 +188,7 @@ public class NewServerController   {
              newServerAlternativeNickname.setText(value.getAlt_nickname());
              newServerRealName.setText(value.getRealname());
              newServerUsername.setText(value.getUsername());
-             newServerPassword.setText(value.getPassword());
+             showPasswordState(value.getPassword() != null && !value.getPassword().isEmpty());
              newServerAuthMethod.setValue(value.getAuthMethod());
              if(value.getChannels()!=null) {
                  channelsSet.addAll(converter.stringToArray(value.getChannels()));
@@ -182,6 +209,8 @@ public class NewServerController   {
     autoJoinChannelsListView.setItems(FXCollections.observableArrayList(channelsSet));
     newServerAuthMethod.setItems(FXCollections.observableArrayList(AuthMethod.values()));
     newServerAuthMethod.setValue(AuthMethod.SERVER_PASSWORD);
+    showPasswordState(false);
+
 
     afterInitialize();
     }

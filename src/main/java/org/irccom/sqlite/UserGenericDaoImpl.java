@@ -2,6 +2,8 @@ package org.irccom.sqlite;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.irccom.passwords.PasswordStore;
+import org.irccom.passwords.Passwords;
 import org.irccom.sqlite.model.User;
 
 import java.sql.Connection;
@@ -16,7 +18,8 @@ import java.util.Optional;
 
 /**
  * User settings per server (user.id = server.id). The password is never read or written
- * here directly: it goes through {@link PasswordStore}.
+ * here directly: it goes through {@link PasswordStore}. When saving, a null or empty
+ * password means "keep the stored one"; {@link User#isClearPassword()} removes it.
  */
 public class UserGenericDaoImpl implements GenericDao<User, Integer> {
     private static final Logger logger = LogManager.getLogger(UserGenericDaoImpl.class);
@@ -24,7 +27,7 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
     private final PasswordStore passwords;
 
     public UserGenericDaoImpl() {
-        this(JdbcConnection.getConnection(), PasswordStore.defaultStore());
+        this(JdbcConnection.getConnection(), Passwords.get().store());
     }
 
     UserGenericDaoImpl(Optional<Connection> connection, PasswordStore passwords) {
@@ -103,7 +106,7 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
                 logger.error("Database error", ex);
                 return;
             }
-            passwords.setPassword(nonNull.getId(), nonNull.getPassword());
+            storePassword(nonNull);
         });
         return Optional.empty();
     }
@@ -128,8 +131,16 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
                 logger.error("Database error", ex);
                 return;
             }
-            passwords.setPassword(nonNull.getId(), nonNull.getPassword());
+            storePassword(nonNull);
         });
+    }
+
+    private void storePassword(User user) {
+        if (user.isClearPassword()) {
+            passwords.deletePassword(user.getId());
+        } else if (user.getPassword() != null && !user.getPassword().isEmpty()) {
+            passwords.setPassword(user.getId(), user.getPassword());
+        }
     }
 
     @Override

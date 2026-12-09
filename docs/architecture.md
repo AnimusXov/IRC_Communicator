@@ -40,7 +40,8 @@ testing) and to the DAOs.
 | `org.irccom.irc` | `Connect` (client construction, TLS and login), `LoginPolicy`, `UserCommand` (slash command parsing and execution), `CommandContext` and `IrcActions` (what a command may use; `KittehIrcActions` is the real implementation), `ReconnectPolicy` (backoff), `ChannelModes` (ban masks, key validation). |
 | `org.irccom.irc.listener` | `IRCHandler` (messages, notices, actions, joins/parts/quits/kicks, nick/mode/topic changes, invites, numerics), `ConnectionListener` (disconnect messages, backoff, re-joining after reconnect), `NickFallbackListener`, `NickServIdentifyListener`. All are MBassador `@Handler` classes. |
 | `org.irccom.irc.model` | `Message`: one chat line (kind, sender, text, highlight flag, optional image). |
-| `org.irccom.sqlite` | `ConfigLocation` (per-user folder for `config.db`), `SchemaMigration` (creates and upgrades the schema, cleans up user rows), `JdbcConnection` (single shared connection), DAOs for `server`, `user` and `preference`, `AuthMethod`, `PasswordStore` (all password access). |
+| `org.irccom.passwords` | `PasswordStore` (all password access), `Passwords` (picks the store at startup and migrates old plain-text passwords), `KeyringPasswordStore` over a `SecretBackend` (`JavaKeyringBackend` = OS keyring), `SessionPasswordStore` (memory-only fallback), `LegacyPasswordColumn` (the old `user.password` column; read/clear only). |
+| `org.irccom.sqlite` | `ConfigLocation` (per-user folder for `config.db`), `SchemaMigration` (creates and upgrades the schema, cleans up user rows), `JdbcConnection` (single shared connection), DAOs for `server`, `user` and `preference`, `AuthMethod`. |
 
 ## Chat window model
 
@@ -82,9 +83,22 @@ preference(id, color)          -- id 1 holds "prefix:#RRGGBBAA,..." pairs
 `SchemaMigration` adds `secure` (TLS on for port 6697, off otherwise) and
 `auth_method` (`SERVER_PASSWORD`) to databases from older versions. `user.id` is the
 id of the server the settings belong to, so each server has at most one row
-(unique index `user_id_unique`). The DAOs never touch `user.password` directly; it's
-read and written through `PasswordStore` (currently `SqlitePasswordStore`, plain
-text in that column).
+(unique index `user_id_unique`).
+
+## Passwords
+
+`UserGenericDaoImpl` loads and saves the password through `PasswordStore` and never
+touches `user.password`. `Passwords.get()` decides once per run:
+
+- `JavaKeyringBackend.open()` works → `KeyringPasswordStore` (entry `server:<id>`
+  under the service `IRC_Communicator`). Passwords still in `user.password` are
+  written to the keyring, read back, and cleared in the database.
+- no keyring → `SessionPasswordStore`: memory only; old plain-text passwords are
+  still readable until the user deletes them (the start screen offers that) or
+  replaces them. `MenuController` asks for a missing password before connecting.
+
+The keyring is behind the `SecretBackend` interface, so tests use an in-memory
+fake; one test does a real round trip and is skipped when no keyring exists.
 
 Two servers count as duplicates when they have the same name (case-insensitive),
 or the same host (case-insensitive) and port. See `Server.conflictsWith`.

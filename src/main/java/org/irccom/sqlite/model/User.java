@@ -11,6 +11,8 @@ public class User {
     String password;
     String channels;
     AuthMethod authMethod = AuthMethod.SERVER_PASSWORD;
+    /** When saving: remove the stored password (an empty password means "unchanged"). */
+    boolean clearPassword;
 
     public User(int id, String nickname, String alt_nickname, String realname, String username, String password, String channels) {
         this.id = id;
@@ -121,5 +123,13 @@ public class User {
 
     public void setAuthMethod(AuthMethod authMethod) {
         this.authMethod = authMethod == null ? AuthMethod.SERVER_PASSWORD : authMethod;
+    }
+
+    public boolean isClearPassword() {
+        return clearPassword;
+    }
+
+    public void setClearPassword(boolean clearPassword) {
+        this.clearPassword = clearPassword;
     }
 }

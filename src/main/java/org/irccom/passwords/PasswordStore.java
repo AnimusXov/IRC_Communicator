@@ -1,12 +1,11 @@
-package org.irccom.sqlite;
+package org.irccom.passwords;
 
 import java.util.Optional;
 
 /**
  * Access to saved IRC passwords, keyed by server id. All password reads and writes go
- * through this interface so the storage backend can be replaced without touching the
- * rest of the code. The current implementation is {@link SqlitePasswordStore}
- * (plain text in config.db).
+ * through this interface; {@link Passwords} picks the implementation (the OS keyring,
+ * or a session-only store when no keyring is available).
  */
 public interface PasswordStore {
 
@@ -17,7 +16,6 @@ public interface PasswordStore {
 
     void deletePassword(int serverId);
 
-    static PasswordStore defaultStore() {
-        return new SqlitePasswordStore();
-    }
+    /** False when passwords are only kept in memory until the application closes. */
+    boolean isPersistent();
 }

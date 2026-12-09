@@ -22,6 +22,8 @@ import org.irccom.helper.GlobalInstances;
 import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
 import org.irccom.irc.LoginPolicy;
+import org.irccom.passwords.Passwords;
+import org.irccom.sqlite.AuthMethod;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.irccom.sqlite.GenericDao;
@@ -109,6 +111,10 @@ public class MenuController {
                 user.setUsername(username.getText());
             }
             boolean useLogin = true;
+            if (savedUser.isPresent() && user.getAuthMethod() != AuthMethod.NONE
+                    && (user.getPassword() == null || user.getPassword().isEmpty())) {
+                askSessionPassword(server, user);
+            }
             if (savedUser.isPresent()) {
                 LoginPolicy.Decision decision = LoginPolicy.decide(user.getAuthMethod(), server.isSecure(),
                         user.getPassword() != null && !user.getPassword().isEmpty());
@@ -181,9 +187,38 @@ public class MenuController {
     }
 
 
+    // Without a keyring nothing is saved: ask for the password and keep it until the app closes
+    private void askSessionPassword(Server server, User user) {
+        Passwords passwords = Passwords.get();
+        if (passwords.store().isPersistent()) {
+            return;
+        }
+        if (passwords.shouldExplainFallback()) {
+            DialogWindowFactory.showInfo("Magazyn haseł niedostępny", NewServerController.FALLBACK_EXPLANATION);
+        }
+        DialogWindowFactory.askPassword("Hasło", "Podaj hasło do logowania na serwerze " + server.getName())
+                .ifPresent(password -> {
+                    user.setPassword(password);
+                    passwords.store().setPassword(server.getId(), password);
+                });
+    }
+
    @FXML
     public void initialize() throws SQLException {
         serverList.setItems(obsServerList);
         serverList.refresh();
+        Platform.runLater(this::offerLegacyPasswordCleanup);
    }
+
+    // Without a keyring, passwords saved by older versions stay in config.db until the user removes them
+    private void offerLegacyPasswordCleanup() {
+        Passwords passwords = Passwords.get();
+        int count = passwords.legacyPlaintextCount();
+        if (count > 0 && DialogWindowFactory.showConfirmDialog("Hasła zapisane jako tekst",
+                "Systemowy magazyn haseł jest niedostępny, dlatego zapisane hasła (" + count + ") nadal są "
+                        + "przechowywane jako zwykły tekst w pliku config.db. Czy usunąć je teraz? "
+                        + "Jeśli je zostawisz, będą dalej używane przy łączeniu.")) {
+            passwords.deleteLegacyPlaintext();
+        }
+    }
 }

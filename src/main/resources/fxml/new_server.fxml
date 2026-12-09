@@ -50,7 +50,8 @@
                         <JFXTextField fx:id="newServerAlternativeNickname" promptText="Alternatywny nickname" />
                         <JFXTextField fx:id="newServerRealName" promptText="Prawdziwe Imie" />
                         <JFXTextField fx:id="newServerUsername" promptText="Nazwa Użytkownika" />
-                        <JFXPasswordField fx:id="newServerPassword" promptText="Hasło" />
+                        <JFXPasswordField fx:id="newServerPassword" prefWidth="280.0" promptText="Hasło" />
+                        <CheckBox fx:id="newServerClearPassword" mnemonicParsing="false" text="Usuń zapisane hasło" />
                         <ChoiceBox fx:id="newServerAuthMethod" prefWidth="170.0" />
                         <JFXButton fx:id="newUserAddButton" buttonType="RAISED" onAction="#handleNewUserSaveButtonAction" prefHeight="25.0" prefWidth="135.0" style="-fx-background-color: #29b6f6;" text="Dodaj" textFill="WHITE">
                            <font>
