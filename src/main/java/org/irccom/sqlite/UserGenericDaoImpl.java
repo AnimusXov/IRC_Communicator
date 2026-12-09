@@ -9,8 +9,6 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.message.Message;
 
 public class UserGenericDaoImpl implements GenericDao<User, Integer> {
     private static final Logger logger = LogManager.getLogger(UserGenericDaoImpl.class);
@@ -45,11 +43,11 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
                     user = Optional.of(new User(id, nickname, alt_nickname, real_name, username , password, channel));
 
-                    logger.log(Level.INFO,"Znaleziono {0} w bazie danych " + user.get());
+                    logger.debug("Loaded user settings for server {}", id);
                 }
                 }
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
 
             return user;
@@ -78,11 +76,11 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
                     users.add(user);
 
-                    logger.log(Level.INFO, "Znaleziono {0} w bazie danych", user);
+                    logger.debug("Loaded user settings for server {}", id);
                 }
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
 
@@ -112,10 +110,9 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
                 int numberOfInsertedRows = statement.executeUpdate();
 
-                logger.log(Level.INFO, "{0} został stworzony pomyślnie {1}",
-                        new Object[]{nonNullCustomer, numberOfInsertedRows > 0});
+                logger.info("Saved user settings for server {} ({} row(s))", nonNullCustomer.getId(), numberOfInsertedRows);
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
             return generatedId;
         });
@@ -149,11 +146,10 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
                 int numberOfUpdatedRows = statement.executeUpdate();
 
-                logger.log(Level.INFO, "server został zaktualizowany pomyślnie {0}",
-                        numberOfUpdatedRows > 0);
+                logger.info("Updated user settings for server {} ({} row(s))", nonNullCustomer.getId(), numberOfUpdatedRows);
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
     }
@@ -171,11 +167,10 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
                 int numberOfDeletedRows = statement.executeUpdate();
 
-                logger.log(Level.INFO, "Server został usunięty pomyślnie {0}",
-                        numberOfDeletedRows > 0);
+                logger.info("Deleted user settings for server {} ({} row(s))", nonNullCustomer.getId(), numberOfDeletedRows);
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
     }

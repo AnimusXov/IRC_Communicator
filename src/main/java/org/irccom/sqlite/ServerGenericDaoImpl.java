@@ -1,7 +1,5 @@
 package org.irccom.sqlite;
 
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.message.Message;
 import org.irccom.sqlite.model.Server;
 
 import java.sql.*;
@@ -40,11 +38,11 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
 
                     server = Optional.of(new Server(id, name, ip, port));
 
-                    logger.info("Znaleziono {0} w bazie danych" + server.get());
+                    logger.debug("Loaded server {} from database", id);
                 }
                 }
             } catch (SQLException ex) {
-                logger.log(Level.FATAL, (Message) null, ex);
+                logger.error("Database error", ex);
             }
 
             return server;
@@ -70,11 +68,11 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
 
                     customers.add(server);
 
-                    logger.log(Level.INFO, "Znaleziono {0} w bazie danych", server);
+                    logger.debug("Loaded server {} from database", id);
                 }
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
 
@@ -110,10 +108,9 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
                     }
                 }
 
-                logger.log(Level.INFO, "{0} został stworzony pomyślnie {1}" +
-                        Arrays.toString(new Object[]{nonNullCustomer}));
+                logger.info("Saved server '{}' with id {}", nonNullCustomer.getName(), generatedId.orElse(null));
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
             lastGeneratedId = generatedId;
             return generatedId;
@@ -142,10 +139,10 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
 
                 int numberOfUpdatedRows = statement.executeUpdate();
 
-                logger.log(Level.INFO, "server został zaktualizowany pomyślnie {0}");
+                logger.info("Updated server {} ({} row(s))", nonNullCustomer.getId(), numberOfUpdatedRows);
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
     }
@@ -163,11 +160,10 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
 
                 int numberOfDeletedRows = statement.executeUpdate();
 
-                logger.log(Level.INFO, "Server został usunięty pomyślnie {0}"
-                        );
+                logger.info("Deleted server {} ({} row(s))", nonNullCustomer.getId(), numberOfDeletedRows);
 
             } catch (SQLException ex) {
-                logger.log(Level.ERROR, (Message) null, ex);
+                logger.error("Database error", ex);
             }
         });
     }

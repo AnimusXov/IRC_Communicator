@@ -1,22 +1,16 @@
 package org.irccom.sqlite;
 
-import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.message.Message;
 import org.irccom.sqlite.model.Preference;
-import org.irccom.sqlite.model.Server;
-import org.irccom.sqlite.model.User;
 
 import java.sql.*;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.prefs.Preferences;
 
 public class PreferenceGenericDaoImpl implements GenericDao<Preference, Integer>{
-private static final Logger logger = LogManager.getLogger(ServerGenericDaoImpl.class);
+private static final Logger logger = LogManager.getLogger(PreferenceGenericDaoImpl.class);
 
 private final Optional<Connection> connection;
 
@@ -43,11 +37,11 @@ public Optional<Preference> get( int id) {
 					String color = resultSet.getString("color");
 					preference = Optional.of(new Preference(id,color));
 
-					logger.info("Znaleziono {0} w bazie danych" + preference.get());
+					logger.debug("Loaded preference {} from database", id);
 				}
 			}
 		} catch ( SQLException ex) {
-			logger.log(Level.FATAL, (Message) null, ex);
+			logger.error("Database error", ex);
 		}
 		
 		return preference;
@@ -88,10 +82,9 @@ public Optional<Integer> save( Preference preference ){
 				}
 			}
 			
-			logger.log(Level.INFO, "{0} został stworzony pomyślnie {1}" +
-					                       Arrays.toString(new Object[]{nonNullCustomer}));
+			logger.info("Saved preference {}", nonNullCustomer.getId());
 		} catch (SQLException ex) {
-			logger.log(Level.ERROR, (Message) null, ex);
+			logger.error("Database error", ex);
 		}
 		return generatedId;
 	});
@@ -114,10 +107,10 @@ public void update( Preference preference ){
 			
 			int numberOfUpdatedRows = statement.executeUpdate();
 			
-			logger.log(Level.INFO, "server został zaktualizowany pomyślnie {0}");
+			logger.info("Updated preference {} ({} row(s))", nonNullCustomer.getId(), numberOfUpdatedRows);
 			
 		} catch (SQLException ex) {
-			logger.log(Level.ERROR, (Message) null, ex);
+			logger.error("Database error", ex);
 		}
 	});
 	
@@ -136,11 +129,10 @@ public void delete( Preference preference ){
 			
 			int numberOfDeletedRows = statement.executeUpdate();
 			
-			logger.log(Level.INFO, "Server został usunięty pomyślnie {0}",
-					numberOfDeletedRows > 0);
+			logger.info("Deleted preference {} ({} row(s))", nonNullCustomer.getId(), numberOfDeletedRows);
 			
 		} catch (SQLException ex) {
-			logger.log(Level.ERROR, (Message) null, ex);
+			logger.error("Database error", ex);
 		}
 	});
 
