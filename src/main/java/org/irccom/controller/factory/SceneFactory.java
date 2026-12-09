@@ -32,7 +32,6 @@ public void openNewWindow(String fxml, boolean isClose_stage, boolean isJMETRO, 
 	stage.setMinHeight(360);
 	if(isJMETRO) {
 		JMetro jMetro = new JMetro(Style.LIGHT);
-		jMetro.setAutomaticallyColorPanes(false);
 		jMetro.setScene(scene);
 	}
 	stage.setScene(scene);

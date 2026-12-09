@@ -1,6 +1,5 @@
 package org.irccom.helper;
 
-import com.google.common.base.Joiner;
 import javafx.scene.paint.Color;
 
 import java.util.ArrayList;
@@ -52,7 +51,9 @@ public HashMap<Character, String> stringToHashMap (String string){
 
 
 public String mapToString(Map<Character, ?> map) {
-	return Joiner.on(",").withKeyValueSeparator(":").join(map);
+	return map.entrySet().stream()
+			.map(e -> e.getKey() + ":" + e.getValue())
+			.collect(Collectors.joining(","));
 }
 
 }

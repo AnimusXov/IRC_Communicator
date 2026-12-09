@@ -1,6 +1,5 @@
 package org.irccom.controller;
 
-import com.google.common.eventbus.EventBus;
 import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXListView;
 import com.jfoenix.controls.JFXPasswordField;
@@ -27,7 +26,6 @@ import java.util.Optional;
 public class NewServerController   {
 
     public JFXButton addNewChannelButton;
-    EventBus eb = new EventBus();
     Converter converter = new org.irccom.helper.Converter();
 
     public JFXTextField newServerName;
