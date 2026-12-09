@@ -31,26 +31,30 @@ import org.irccom.controller.factory.SceneFactory;
 import org.irccom.controller.model.PrefixUser;
 import org.irccom.controller.preset.Config;
 import org.irccom.helper.Validator;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.irccom.irc.Connect;
+import org.irccom.irc.UserCommand;
 import org.irccom.irc.listener.IRCHandler;
 import org.irccom.irc.model.CurrentChannel;
 import org.irccom.irc.model.Message;
 import org.kitteh.irc.client.library.Client;
-import org.kitteh.irc.client.library.defaults.element.mode.DefaultChannelMode;
 import org.kitteh.irc.client.library.element.Channel;
 import org.kitteh.irc.client.library.element.User;
-import org.kitteh.irc.client.library.element.mode.ChannelMode;
 import org.kitteh.irc.client.library.element.mode.ModeStatus;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Hashtable;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class MainWindowController   {
+
+    private static final Logger logger = LogManager.getLogger(MainWindowController.class);
 
 private final org.irccom.controller.factory.JFXDialogFactory JFXDialogFactory = new JFXDialogFactory(this);
 public Label labelRightBottom;
@@ -140,7 +144,7 @@ public Label labelRightBottom;
                     }
                     break;
                 default:
-	                if(!setOfPrivateMessageObsLists.isEmpty()) {
+	                if(newTab != null && setOfPrivateMessageObsLists.containsKey(newTab.getText())) {
 		                messageJFXListView.setItems(setOfPrivateMessageObsLists.get(newTab.getText()));
 		                channelNameLabel.setText("");
 		                usersTableLabel.setText("");
@@ -196,8 +200,9 @@ public Label labelRightBottom;
                         super.updateItem(item, empty);
                         if (empty || item == null || item.getMessage() == null) {
                             setText(null);
+                            setGraphic(null);
                         } else if(item.getNickname() == null) {
-	                       
+                            setGraphic(null);
                             setText(item.getTime() + " " + item.getMessage()); // Server messages
                         }
                         else{
@@ -260,25 +265,28 @@ public Label labelRightBottom;
 					    super.updateItem(item, empty);
 					    if (empty || item == null) {
 						    setText(null);
+						    setGraphic(null);
 					    }
 					    else{
 						    setText(null);
-						    pointerCurrentChannel.getUserModes(item.getUser()).ifPresent(thisUser -> {
-							    nickname.setStyle("-fx-fill:"+ Config.userColorMap.get(item.getPrefix()) +";-fx-font-weight:bold;");
-							    nickname.setText(item.getPrefix() + item.getUser().getNick());
-						    });
+						    nickname.setStyle("-fx-fill:"+ Config.userColorMap.get(item.getPrefix()) +";-fx-font-weight:bold;");
+						    nickname.setText(String.valueOf(item.getPrefix()).trim() + item.getUser().getNick());
 						    setGraphic(messageCell);
 					    }
 				    }
 				
 			    };
 			    cell.setOnContextMenuRequested(e -> {
-						    userListContextMenu.show(cell, e.getScreenX(), e.getScreenY());
+					    if(cell.getItem() == null) {
+						    return;
+					    }
+					    userListContextMenu.show(cell, e.getScreenX(), e.getScreenY());
 				    privateMessage.setOnAction(event -> {
 					   newPrivateConversationTab(cell.getItem().getUser());
 				    });
 				    whoIs.setOnAction(event -> {
-				    	messageJFXListView.getItems().add(new Message(client.commands().whois().target(cell.getItem().getUser().getNick()).toString()));
+					    	// The reply arrives as server messages (Serwer tab)
+					    	client.commands().whois().target(cell.getItem().getUser().getNick()).execute();
 				    });
 				    kick.setOnAction(event -> {
 				    	client.commands().kick(pointerCurrentChannel).target(cell.getItem().getUser()).execute();
@@ -286,8 +294,8 @@ public Label labelRightBottom;
 				    ban.setOnAction(event -> {
 				    });
 				    op.setOnAction(event -> {
-					    DefaultChannelMode o = new DefaultChannelMode(cell.getItem().getUser().getClient(),'o', ChannelMode.Type.D_PARAMETER_NEVER);
-				    	pointerCurrentChannel.commands().mode().add(ModeStatus.Action.ADD,o);
+					    client.getServerInfo().getChannelUserMode('o').ifPresent(mode ->
+							    pointerCurrentChannel.commands().mode().add(ModeStatus.Action.ADD, mode, cell.getItem().getUser()).execute());
 				    });
 					    }
 			    );
@@ -303,20 +311,11 @@ public Label labelRightBottom;
 
 
 
+    // Highest rank first (see Config.metaMap), then by nickname
     private void sortUserList(){
-	    userList.getItems().sort((o1,o2)->{
-		    if(o2.getPrefix()==o1.getPrefix()){
-			   if( String.CASE_INSENSITIVE_ORDER.compare(o1.getUser().getNick(),o2.getUser().getNick()) > -1){
-			   	return 1;
-			   }
-			        return 0;
-		    }
-		    if( Config.metaMap.get(o2.getPrefix()) > Config.metaMap.get(o1.getPrefix())) {
-			    return 1;
-		    }
-		            return 0;
-	    });
-	   
+	    userList.getItems().sort(
+			    Comparator.<PrefixUser>comparingInt(u -> Config.metaMap.getOrDefault(u.getPrefix(), 0)).reversed()
+					    .thenComparing(u -> u.getUser().getNick(), String.CASE_INSENSITIVE_ORDER));
     }
     private void setCustomChannelListFactory(){
 	
@@ -348,9 +347,14 @@ public Label labelRightBottom;
 
                 channelsList.setOnMouseClicked(event -> {
             if(event.getButton().equals(MouseButton.PRIMARY) && event.getClickCount() == 2) {
+                String selected = channelsList.getSelectionModel().getSelectedItem();
+                Optional<Channel> selectedChannel = selected == null ? Optional.empty() : client.getChannel(selected);
+                if(!selectedChannel.isPresent() || !setOfMessageObsList.containsKey(selectedChannel.get())) {
+                    return; // nothing selected or the channel was left
+                }
+                pointerCurrentChannel = selectedChannel.get();
                 upperTabPane.getSelectionModel().select(channelTab);
                 motdLabel.setText("");
-                pointerCurrentChannel = client.getChannel(channelsList.getSelectionModel().getSelectedItem()).get();
                 messageJFXListView.setItems(setOfMessageObsList.get(pointerCurrentChannel).getMsgObsList());
                 userObsList.clear();
                 userObsList.addAll(pointerCurrentChannel.getUsers().stream()
@@ -367,7 +371,7 @@ public Label labelRightBottom;
             }
         });
     }
-    // Sending input from input field to the server
+    // Add a new channel via dialog
     @FXML
     private void handleNewChannelButton(ActionEvent event){
         JFXButton button = new JFXButton("Dodaj");
@@ -376,55 +380,75 @@ public Label labelRightBottom;
 			    , "Wprowadź nazwę #kanału", 1);
     }
 
-
+    // Sending input from input field to the server (TextField onAction fires on Enter)
     @FXML
     private void onEnterKeyPress(){
-        typeField.setOnKeyReleased(keyEvent -> {
-            if (keyEvent.getCode() == KeyCode.ENTER && typeField.isFocused() && !typeField.getText().isEmpty()) {
-	            if ( upperTabPane.getSelectionModel().getSelectedIndex() == 1 ) {
-		            String message = typeField.getText();
-		            Message fullMessage = new Message();
-		            client.sendMessage(pointerCurrentChannel, message);
-		            fullMessage.setTime(LocalDateTime.now().format(formatter));
-		            fullMessage.setMessage(message);
-		            fullMessage.setNickname(client.getNick());
-		            fullMessage.setPrefixUser(new PrefixUser(client.getUser().get(), getUserNickPrefix(client.getUser().get())));
-		            if ( Validator.isUrlValid(message) ) {
-			            try {
-				            fullMessage.setImage(new MessageCompomentFactory().getImageFromWeb(message));
-				            fullMessage.setHasImage(fullMessage.getImage() != null);
-			            } catch ( IOException e ) {
-				            e.printStackTrace();
-			            }
-		            }
-		            setOfMessageObsList.get(pointerCurrentChannel).getMsgObsList().add(fullMessage);
-		            // clear text from input field and refresh the message view
-		            typeField.clear();
-	            }
-	            else{
-		            String message = typeField.getText();
-		            Message fullMessage = new Message();
-		            client.sendMessage(upperTabPane.getSelectionModel().getSelectedItem().getText(),message);
-		            fullMessage.setTime(LocalDateTime.now().format(formatter));
-		            fullMessage.setMessage(message);
-		            fullMessage.setNickname(client.getNick());
-		            fullMessage.setPrefixUser(new PrefixUser(client.getUser().get(), getUserNickPrefix(client.getUser().get())));
-		            if ( Validator.isUrlValid(message) ) {
-			            try {
-				            fullMessage.setImage(new MessageCompomentFactory().getImageFromWeb(message));
-				            fullMessage.setHasImage(fullMessage.getImage() != null);
-			            } catch ( IOException e ) {
-				            e.printStackTrace();
-			            }
-		            }
-		            setOfPrivateMessageObsLists.get(upperTabPane.getSelectionModel().getSelectedItem().getText()).add(fullMessage);
-		            // clear text from input field and refresh the message view
-		            typeField.clear();
-	            }
+        String message = typeField.getText();
+        if (message == null || message.trim().isEmpty()) {
+            return;
+        }
+        if (message.startsWith("/")) {
+            runUserCommand(message);
+            typeField.clear();
+            return;
+        }
+        int selectedIndex = upperTabPane.getSelectionModel().getSelectedIndex();
+        ObservableList<Message> target;
+        if (selectedIndex == 1) {
+            if (pointerCurrentChannel == null || !setOfMessageObsList.containsKey(pointerCurrentChannel)) {
+                return; // no channel selected yet
             }
-        });
-        
+            target = setOfMessageObsList.get(pointerCurrentChannel).getMsgObsList();
+            client.sendMessage(pointerCurrentChannel, message);
+        } else if (selectedIndex > 1) {
+            String nick = upperTabPane.getSelectionModel().getSelectedItem().getText();
+            target = setOfPrivateMessageObsLists.get(nick);
+            if (target == null) {
+                return;
+            }
+            client.sendMessage(nick, message);
+        } else {
+            return; // the server tab has no message target
+        }
+        Message fullMessage = new Message();
+        fullMessage.setTime(LocalDateTime.now().format(formatter));
+        fullMessage.setMessage(message);
+        fullMessage.setNickname(client.getNick());
+        client.getUser().ifPresent(self -> fullMessage.setPrefixUser(new PrefixUser(self, getUserNickPrefix(self))));
+        if ( Validator.isUrlValid(message) ) {
+            try {
+                fullMessage.setImage(new MessageCompomentFactory().getImageFromWeb(message));
+                fullMessage.setHasImage(fullMessage.getImage() != null);
+            } catch ( IOException | RuntimeException e ) {
+                logger.warn("Could not load image preview for {}: {}", message, e.toString());
+            }
+        }
+        target.add(fullMessage);
+        typeField.clear();
     }
+
+    // Slash commands; unknown ones are reported in the server tab instead of throwing
+    private void runUserCommand(String input) {
+        String name = input.trim().split("\\s+", 2)[0];
+        Optional<UserCommand> command = UserCommand.fromInput(input.trim());
+        if (!command.isPresent()) {
+            logger.info("Unknown command: {}", name);
+            addLocalServerMessage("Nieznana komenda: " + name);
+            return;
+        }
+        try {
+            command.get().execute(UserCommand.argumentOf(input), client);
+        } catch (IllegalArgumentException e) {
+            addLocalServerMessage(e.getMessage());
+        }
+    }
+
+    private void addLocalServerMessage(String text) {
+        Message message = new Message(text);
+        message.setTime(LocalDateTime.now().format(formatter));
+        serverMessages.add(message);
+    }
+
     // Local time clock implementation
     @FXML
     private void beginClock() {
@@ -440,7 +464,7 @@ public Label labelRightBottom;
     // Updating user's nickname when changed in the current, no point updating in every channel
 
     private char getUserNickPrefix(User user){
-    	if(!pointerCurrentChannel.getUserModes(user).isPresent() || pointerCurrentChannel.getUserModes(user).get().isEmpty()){
+    	if(pointerCurrentChannel == null || !pointerCurrentChannel.getUserModes(user).isPresent() || pointerCurrentChannel.getUserModes(user).get().isEmpty()){
 		    return ' ';
 	    }
     	return pointerCurrentChannel.getUserModes(user).get().first().getNickPrefix();
@@ -456,9 +480,9 @@ public Label labelRightBottom;
 	        	o.setUser(newUser);
 	        	o.setPrefix(getUserNickPrefix(newUser));
 	        });
+	        userList.setItems(FXCollections.observableArrayList(userObsList));
+	        userList.refresh();
         });
-	    userList.setItems(FXCollections.observableArrayList(userObsList));
-                userList.refresh();
     }
     
     public void updateUserKick(org.kitteh.irc.client.library.element.User user){
@@ -495,12 +519,12 @@ public Label labelRightBottom;
     }
     public void addMessageToList( Message message, Channel channel ){
         Platform.runLater(() -> {
-            setOfMessageObsList.get(channel).getMsgObsList().add(message);
-            messageJFXListView.setItems(setOfMessageObsList.get(pointerCurrentChannel).getMsgObsList());
+            // The list view is bound to the selected channel's list, so it updates by itself.
+            CurrentChannel current = setOfMessageObsList.get(channel);
+            if (current != null) {
+                current.getMsgObsList().add(message);
+            }
         });
-        {
-            messageJFXListView.refresh();
-        }
     }
     public void newServerMessage(Message serverMessage){
         Platform.runLater(() -> serverMessages.add(serverMessage));
@@ -594,7 +618,9 @@ private void onPreferencesMenuItemClicked(ActionEvent event) throws IOException{
 // Exit the application
 @FXML
 private void onExitMenuItemClicked(ActionEvent event){
-    client.shutdown();
+    if(client != null) {
+	    client.shutdown();
+    }
 	Platform.exit();
 	System.exit(0);
 	

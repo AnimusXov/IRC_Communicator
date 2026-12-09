@@ -1,6 +1,5 @@
 package org.irccom.irc.listener;
 
-import lombok.Setter;
 import net.engio.mbassy.listener.Handler;
 import org.irccom.controller.MainWindowController;
 import org.irccom.controller.factory.MessageCompomentFactory;
@@ -18,11 +17,11 @@ import org.kitteh.irc.client.library.event.connection.ClientConnectionClosedEven
 import org.kitteh.irc.client.library.event.connection.ClientConnectionEstablishedEvent;
 import org.kitteh.irc.client.library.event.helper.ServerMessageEvent;
 import org.kitteh.irc.client.library.event.user.*;
-import org.kitteh.irc.client.library.feature.network.ClientConnection;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.lang.reflect.Method;
-import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -31,8 +30,9 @@ import java.util.Optional;
 import java.util.SortedSet;
 
 public class IRCHandler {
+    private static final Logger logger = LogManager.getLogger(IRCHandler.class);
     private final MainWindowController controller;
-    private final Map<String, Integer> ctcpQueries = Map.of("VERSION", 1, "TIME ", 2, "FINGER ", 3,"PING",4,"PONG",5);
+    private final Map<String, Integer> ctcpQueries = Map.of("VERSION", 1, "TIME", 2, "FINGER", 3, "PING", 4, "PONG", 5);
     Client client = Connect.client.getClient();
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -69,14 +69,16 @@ public class IRCHandler {
     // Handles messages from a channel
     @Handler
     
-    public void onChannelMessage(ChannelMessageEvent event ) throws IOException{
-	    new PrefixUser();
+    public void onChannelMessage(ChannelMessageEvent event ){
 	    PrefixUser temp;
 	    Message message = new Message();
-	    System.out.println(Validator.isUrlValid(event.getMessage()));
 	    if(Validator.isUrlValid(event.getMessage())){
-		     message.setImage(new MessageCompomentFactory().getImageFromWeb(event.getMessage()));
-		     message.setHasImage(true);
+		    try {
+			    message.setImage(new MessageCompomentFactory().getImageFromWeb(event.getMessage()));
+			    message.setHasImage(message.getImage() != null);
+		    } catch ( IOException | RuntimeException e ) {
+			    logger.warn("Could not load image preview for {}: {}", event.getMessage(), e.toString());
+		    }
 	    }
     	if( getUserModes(event).isPresent() && !getUserModes(event).get().isEmpty() ) {
 		     temp = new PrefixUser(event.getActor(), getUserModes(event).get().first().getNickPrefix());
@@ -119,13 +121,13 @@ public class IRCHandler {
     }
     // Handles events related to user changing its nickname
     @Handler
-    private  void onUserNicknameChanged(UserNickChangeEvent event){
+    public void onUserNicknameChanged(UserNickChangeEvent event){
         controller.updateUserList(event.getOldUser(),event.getNewUser());
     }
     // Handles events related to channel's topic change
     @Handler
-    private  void onChannelTopicUpdated(ChannelTopicEvent event){
-       controller.updateChannelTopic(event.getChannel(),event.getNewTopic().getValue().get());
+    public void onChannelTopicUpdated(ChannelTopicEvent event){
+       controller.updateChannelTopic(event.getChannel(),event.getNewTopic().getValue().orElse(""));
     }
     // Handles events after user joins to a channel
     @Handler
@@ -134,13 +136,13 @@ public class IRCHandler {
     }
     @Handler
     public void onUserChannelJoin(ChannelJoinEvent event){
-    	if (!event.getUser().getNick().equals(client.getNick()) && controller.pointerCurrentChannel.equals(event.getChannel())){
+    	if (!event.getUser().getNick().equals(client.getNick()) && event.getChannel().equals(controller.pointerCurrentChannel)){
     	controller.updateUserJoin(event.getUser());
 	    }
     }
     @Handler
     public void onUserKick( ChannelKickEvent event ){
-    if(controller.pointerCurrentChannel.equals(event.getChannel())){
+    if(event.getChannel().equals(controller.pointerCurrentChannel)){
     	controller.updateUserKick(event.getUser());
     }
     }
@@ -153,8 +155,9 @@ public class IRCHandler {
 
     @Handler
     public void onCTCPQuery(PrivateCtcpQueryEvent event){
-    	if(event.getReply().isPresent()) {
-		    switch ( ctcpQueries.get(event.getCommand()) ) {
+    	Integer query = ctcpQueries.get(event.getCommand().trim().toUpperCase());
+    	if(event.getReply().isPresent() && query != null) {
+		    switch ( query ) {
 			    case 1:
 				    event.setReply("KhIRC");
 				    break;
