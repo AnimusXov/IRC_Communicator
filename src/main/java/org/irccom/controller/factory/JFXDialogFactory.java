@@ -7,6 +7,7 @@ import com.jfoenix.controls.events.JFXDialogEvent;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.effect.BoxBlur;
 import javafx.scene.input.MouseEvent;
@@ -15,7 +16,6 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.irccom.controller.MainWindowController;
 
-import javax.xml.soap.Text;
 import java.util.List;
 
 public class JFXDialogFactory{
@@ -70,8 +70,9 @@ public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> c
 public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXButton> controls,List<JFXButton> controls2, String header, String body, int type ){
 	
 	TextField email = new TextField();
-	TextField password = new TextField();
-	TextField passwordConfirmation = new TextField();
+	PasswordField password = new PasswordField();
+	PasswordField passwordConfirmation = new PasswordField();
+	Label validationError = new Label();
 	TextField accountCodeConfirmation = new TextField();
 	VBox vBox = new VBox();
 	VBox vBox2 = new VBox();
@@ -95,10 +96,17 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 	JFXDialog dialog2 = new JFXDialog(root, dialogLayout2, JFXDialog.DialogTransition.TOP);
 	controls.forEach(controlButton -> {
 		controlButton.getStyleClass().add("confirm-button");
-		controlButton.addEventHandler(MouseEvent.MOUSE_CLICKED, ( MouseEvent mouseEvent ) -> { dialog2.show(); dialog.close();
-		Platform.runLater(() -> {
-			mainWindowController.getClient().sendRawLineImmediately("privmsg NickServ " + password.getText() + " " + email.getText());
-		});
+		controlButton.addEventHandler(MouseEvent.MOUSE_CLICKED, ( MouseEvent mouseEvent ) -> {
+			String error = validateRegistration(email.getText(), password.getText(), passwordConfirmation.getText());
+			if ( error != null ) {
+				validationError.setText(error);
+				return;
+			}
+			validationError.setText("");
+			dialog2.show();
+			dialog.close();
+			String registerCommand = "REGISTER " + password.getText() + " " + email.getText().trim();
+			Platform.runLater(() -> mainWindowController.getClient().sendMessage("NickServ", registerCommand));
 		});
 	});
 	controls2.forEach(controlButton -> {
@@ -108,7 +116,7 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 	
 	dialogLayout2.setHeading(new Label("Potwierdzenie adresu E-Mail"));
 	dialogLayout.setHeading(new Label(header));
-	vBox.getChildren().addAll(email,password,passwordConfirmation,new Label(body));
+	vBox.getChildren().addAll(email,password,passwordConfirmation,validationError,new Label(body));
 	vBox2.getChildren().addAll(accountCodeConfirmation, new Label("Wprowadź kod przesłany na adres E-Mail"));
 	dialogLayout2.setBody(vBox2);
 	dialogLayout2.setActions(controls2);
@@ -119,9 +127,10 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 	
 	dialog2.setOnDialogClosed(( JFXDialogEvent event1 ) -> {
 		blurredNode.setEffect(null);
-		Platform.runLater(() -> {
-			mainWindowController.getClient().sendRawLineImmediately("privmsg NickServ confirm " + accountCodeConfirmation.getText());
-		});
+		String code = accountCodeConfirmation.getText().trim();
+		if ( !code.isEmpty() && !containsWhitespace(code) ) {
+			Platform.runLater(() -> mainWindowController.getClient().sendMessage("NickServ", "CONFIRM " + code));
+		}
 	});
 	
 	dialog.setOnDialogClosed(( JFXDialogEvent event1 ) -> {
@@ -129,5 +138,25 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 			blurredNode.setEffect(null);
 		}
 	});
+}
+
+// Returns an error message, or null when the input can be sent to NickServ.
+// Whitespace (including CR/LF) would split the REGISTER arguments or inject extra IRC lines.
+private static String validateRegistration( String email, String password, String confirmation ){
+	String trimmedEmail = email.trim();
+	if ( trimmedEmail.isEmpty() || password.isEmpty() ) {
+		return "Podaj adres E-Mail i hasło";
+	}
+	if ( containsWhitespace(trimmedEmail) || containsWhitespace(password) ) {
+		return "Adres E-Mail i hasło nie mogą zawierać spacji";
+	}
+	if ( !password.equals(confirmation) ) {
+		return "Hasła nie są takie same";
+	}
+	return null;
+}
+
+private static boolean containsWhitespace( String value ){
+	return value.chars().anyMatch(Character::isWhitespace);
 }
 }

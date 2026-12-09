@@ -34,16 +34,17 @@ public Optional<Integer> getId(){
 public Optional<Preference> get( int id) {
 	return connection.flatMap(conn -> {
 		Optional<Preference> preference = Optional.empty();
-		String sql = "SELECT * FROM preference WHERE id = " + id;
-		
-		try (Statement statement = conn.createStatement();
-		     ResultSet resultSet = statement.executeQuery(sql)) {
-			
-			if (resultSet.next()) {
-				String color = resultSet.getString("color");
-				preference = Optional.of(new Preference(id,color));
-				
-				logger.info("Znaleziono {0} w bazie danych" + preference.get());
+		String sql = "SELECT * FROM preference WHERE id = ?";
+
+		try (PreparedStatement statement = conn.prepareStatement(sql)) {
+			statement.setInt(1, id);
+			try (ResultSet resultSet = statement.executeQuery()) {
+				if (resultSet.next()) {
+					String color = resultSet.getString("color");
+					preference = Optional.of(new Preference(id,color));
+
+					logger.info("Znaleziono {0} w bazie danych" + preference.get());
+				}
 			}
 		} catch ( SQLException ex) {
 			logger.log(Level.FATAL, (Message) null, ex);

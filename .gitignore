@@ -1,2 +1,4 @@
 # Project exclude paths
 /target/
+# Local SQLite database (stores IRC passwords)
+*.db
