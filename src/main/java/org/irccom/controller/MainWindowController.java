@@ -12,7 +12,7 @@ import javafx.collections.ObservableSet;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
-import javafx.scene.control.cell.ChoiceBoxTreeTableCell;
+
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
@@ -22,8 +22,7 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import javafx.util.Callback;
 import javafx.util.Duration;
-import jfxtras.styles.jmetro.JMetro;
-import jfxtras.styles.jmetro.Style;
+
 import lombok.SneakyThrows;
 import org.irccom.controller.factory.JFXDialogFactory;
 import org.irccom.controller.factory.MessageCompomentFactory;
@@ -69,8 +68,7 @@ public Label labelRightBottom;
     public MenuBar toolbar;
     public BorderPane borderPane;
     public StackPane stackRootPane;
-    public ChoiceBoxTreeTableCell<String,Integer> commandComboBox;
-    public MenuButton commandMenu;
+
     public Label channelNameLabel;
     
     public MenuItem privateMessage = new MenuItem();
@@ -591,7 +589,7 @@ public Label labelRightBottom;
         setupUserListContextMenu();
 	    setupMessageListContextMenu();
         typeField.requestFocus();
-	    setupJMetroStyle();
+
     }
 
 private void setupUserListContextMenu(){
@@ -613,7 +611,7 @@ private void initializeContextMenu(){
 // Open colour preference window
     @FXML
 private void onPreferencesMenuItemClicked(ActionEvent event) throws IOException{
-	new SceneFactory().openNewWindow("settings.fxml",false, false,"Preferencje");
+	new SceneFactory().openNewWindow("settings.fxml","Preferencje");
 }
 // Exit the application
 @FXML
@@ -658,14 +656,7 @@ private void onRegisterMenuItemClicked(ActionEvent event) {
     private void setupCommandComboBox(){
     
     }
-    // Apply JMetro Style to the elements on the stage
-    private void setupJMetroStyle(){
-	    JMetro jMetro = new JMetro(Style.LIGHT);
-	    jMetro.setParent(messageJFXListView);
-	    jMetro.setParent(channelsList);
-	    jMetro.setParent(upperTabPane);
-	    jMetro.setParent(commandComboBox);
-    }
+
     // Add basic tabs to the tabpane
     private void setupDefaultTabs() {
 	    upperTabPane.setTabMinHeight(45);

@@ -1,0 +1,18 @@
+/* Loaded after the JMetro theme (see Theme.java) to keep the app's own look
+   where JMetro's scene-wide rules would otherwise win. */
+
+/* All raised buttons in the app are blue with white text */
+.jfx-button {
+    -fx-text-fill: white;
+}
+
+/* Top-level menu titles sit on the dark blue menu bar */
+.menu-bar > .container > .menu-button > .label {
+    -fx-text-fill: white;
+}
+
+/* JFoenix fields draw their own underline; drop JMetro's box around them */
+.jfx-text-field, .jfx-password-field {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}

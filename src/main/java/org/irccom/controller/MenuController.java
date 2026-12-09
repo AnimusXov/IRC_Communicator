@@ -17,6 +17,7 @@ import javafx.stage.WindowEvent;
 import org.irccom.controller.custom.ListViewComparator;
 import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.GlobalInstances;
+import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
@@ -59,7 +60,7 @@ public class MenuController {
         Stage stage = new Stage();
         stage.setTitle(title);
         stage.initModality(Modality.NONE);
-        scene = (new Scene(root1));
+        scene = Theme.apply(new Scene(root1));
         if(!isClose_stage) {
             stage.setScene(scene);
             stage.show();
@@ -72,12 +73,10 @@ public class MenuController {
         }
         else {
             old_stage.close();
-           // JMetro jMetro = new JMetro(Style.LIGHT);
-          //  jMetro.setAutomaticallyColorPanes(false);
-          //  jMetro.getOverridingStylesheets().add("/stylesheet/chatListView.css");
+
             stage.setMinWidth(1200);
             stage.setMinHeight(800);
-          //  jMetro.setScene(scene);
+
             stage.setScene(scene);
             stage.show();
 	        stage.setOnCloseRequest(e -> Platform.exit());
