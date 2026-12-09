@@ -35,6 +35,15 @@ public interface ConnectionView {
     default void serverNameChanged(ServerConnection connection, String name) {
     }
 
+    /** Connected / reconnecting / disconnected changed. */
+    default void stateChanged(ServerConnection connection) {
+        conversationsChanged(connection);
+    }
+
+    /** A new lag value was measured (or the connection dropped). */
+    default void lagChanged(ServerConnection connection) {
+    }
+
     /** A ban list requested with {@link ServerConnection#requestBanList} arrived. */
     default void showBanList(ServerConnection connection, String channel, List<ModeInfo> bans) {
     }

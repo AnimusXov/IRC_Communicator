@@ -16,6 +16,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
@@ -46,6 +48,11 @@ public class ConnectionManager {
     private final IntFunction<IgnoreList> ignoreLists;
     private final Map<Integer, ServerConnection> connections = new ConcurrentHashMap<>();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final ScheduledExecutorService lagScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "lag-meter");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public ConnectionManager(ClientFactory factory, Executor ui, ConversationLog log, IntFunction<IgnoreList> ignoreLists) {
         this.factory = factory;
@@ -90,6 +97,7 @@ public class ConnectionManager {
             client.getEventManager().registerEventListener(new IRCHandler(connection));
             client.getEventManager().registerEventListener(new ConnectionListener(connection));
         });
+        connection.startLagMeter(lagScheduler);
         listeners.forEach(listener -> listener.connectionAdded(connection));
         return connection;
     }
