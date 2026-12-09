@@ -27,6 +27,7 @@ import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.irccom.sqlite.GenericDao;
 import org.irccom.sqlite.ServerGenericDaoImpl;
+import org.irccom.sqlite.SqliteIgnoreStore;
 import org.irccom.sqlite.UserGenericDaoImpl;
 
 import java.io.IOException;
@@ -148,6 +149,7 @@ public class MenuController {
         if(DialogWindowFactory.showConfirmDialog("Potwierdzenie usunięcia","Czy aby napewno usunąć "
                 + server.getName() + "?")){
             App.connections().disconnect(server.getId(), "Bye");
+            new SqliteIgnoreStore().deleteServer(server.getId());
             // remove the saved user settings (incl. password) together with the server
             USER_DAO.get(server.getId()).ifPresent(USER_DAO::delete);
             SERVER_DAO.delete(server);

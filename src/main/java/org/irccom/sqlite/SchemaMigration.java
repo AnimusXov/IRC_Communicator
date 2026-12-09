@@ -40,6 +40,12 @@ public final class SchemaMigration {
                     + "    password     text,\n"
                     + "    channel      text,\n"
                     + "    auth_method  text not null default 'SERVER_PASSWORD'\n"
+                    + ")",
+            "CREATE TABLE IF NOT EXISTS ignore_list (\n"
+                    + "    server_id int  not null references server,\n"
+                    + "    nick_key  text not null,\n"
+                    + "    nick      text not null,\n"
+                    + "    primary key (server_id, nick_key)\n"
                     + ")"
     };
 
@@ -87,6 +93,7 @@ public final class SchemaMigration {
     private static void cleanUpUserRows(Connection conn) {
         try (Statement statement = conn.createStatement()) {
             int orphans = statement.executeUpdate("DELETE FROM user WHERE id NOT IN (SELECT id FROM server)");
+            statement.executeUpdate("DELETE FROM ignore_list WHERE server_id NOT IN (SELECT id FROM server)");
             int duplicates = statement.executeUpdate(
                     "DELETE FROM user WHERE rowid NOT IN (SELECT MAX(rowid) FROM user GROUP BY id)");
             statement.execute("CREATE UNIQUE INDEX IF NOT EXISTS user_id_unique ON user (id)");
