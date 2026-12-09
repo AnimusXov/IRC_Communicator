@@ -1,82 +1,73 @@
 package org.irccom.sqlite;
 
-import org.irccom.sqlite.model.Server;
-
-import java.sql.*;
-import java.util.*;
-
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.irccom.sqlite.model.Server;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Objects;
+import java.util.Optional;
 
 public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
     private static final Logger logger = LogManager.getLogger(ServerGenericDaoImpl.class);
-    public Optional<Integer> lastGeneratedId;
+    public Optional<Integer> lastGeneratedId = Optional.empty();
     private final Optional<Connection> connection;
 
     public ServerGenericDaoImpl() {
-        this.connection = JdbcConnection.getConnection();
+        this(JdbcConnection.getConnection());
+    }
+
+    ServerGenericDaoImpl(Optional<Connection> connection) {
+        this.connection = connection;
     }
 
     public Optional<Integer> getId() {
         return lastGeneratedId;
     }
 
+    private static Server read(ResultSet resultSet) throws SQLException {
+        return new Server(resultSet.getInt("id"), resultSet.getString("name"), resultSet.getString("ip"),
+                resultSet.getString("port"), resultSet.getInt("secure") != 0);
+    }
+
     @Override
     public Optional<Server> get(int id) {
         return connection.flatMap(conn -> {
-            Optional<Server> server = Optional.empty();
-            String sql = "SELECT * FROM server WHERE id = ?";
-
-            try (PreparedStatement statement = conn.prepareStatement(sql)) {
+            try (PreparedStatement statement = conn.prepareStatement("SELECT * FROM server WHERE id = ?")) {
                 statement.setInt(1, id);
                 try (ResultSet resultSet = statement.executeQuery()) {
-
-                if (resultSet.next()) {
-                    String name = resultSet.getString("name");
-                    String ip = resultSet.getString("ip");
-                    String port = resultSet.getString("port");
-
-                    server = Optional.of(new Server(id, name, ip, port));
-
-                    logger.debug("Loaded server {} from database", id);
-                }
+                    if (resultSet.next()) {
+                        logger.debug("Loaded server {} from database", id);
+                        return Optional.of(read(resultSet));
+                    }
                 }
             } catch (SQLException ex) {
                 logger.error("Database error", ex);
             }
-
-            return server;
+            return Optional.empty();
         });
     }
 
     @Override
     public Collection<Server> getAll() {
-        Collection<Server> customers = new ArrayList<>();
-        String sql = "SELECT * FROM server";
-
+        Collection<Server> servers = new ArrayList<>();
         connection.ifPresent(conn -> {
             try (Statement statement = conn.createStatement();
-                 ResultSet resultSet = statement.executeQuery(sql)) {
-
+                 ResultSet resultSet = statement.executeQuery("SELECT * FROM server")) {
                 while (resultSet.next()) {
-                    int id = resultSet.getInt("id");
-                    String name = resultSet.getString("name");
-                    String ip = resultSet.getString("ip");
-                    String port = resultSet.getString("port");
-
-                    Server server = new Server(id, name, ip, port);
-
-                    customers.add(server);
-
-                    logger.debug("Loaded server {} from database", id);
+                    servers.add(read(resultSet));
                 }
-
             } catch (SQLException ex) {
                 logger.error("Database error", ex);
             }
         });
-
-        return customers;
+        return servers;
     }
 
     /** Returns an existing server that {@code server} would duplicate, see {@link Server#conflictsWith}. */
@@ -85,67 +76,47 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
     }
 
     @Override
-    public Optional<Integer> save(Server customer) {
-        String message = "Serwer posiada puste wartości";
-        Server nonNullCustomer = Objects.requireNonNull(customer, message);
-        String sql = "INSERT INTO "
-                + "server(name, ip, port) "
-                + "VALUES(?, ?, ?)";
+    public Optional<Integer> save(Server server) {
+        Server nonNull = Objects.requireNonNull(server, "Serwer posiada puste wartości");
+        String sql = "INSERT INTO server(name, ip, port, secure) VALUES(?, ?, ?, ?)";
 
-        return connection.flatMap(conn -> {
+        Optional<Integer> generated = connection.flatMap(conn -> {
             Optional<Integer> generatedId = Optional.empty();
-
-            try (PreparedStatement statement = conn.prepareStatement(sql,
-                    Statement.RETURN_GENERATED_KEYS)) {
-
-                statement.setString(1, nonNullCustomer.getName());
-                statement.setString(2, nonNullCustomer.getIp());
-                statement.setString(3, nonNullCustomer.getPort());
-
-                int numberOfInsertedRows = statement.executeUpdate();
-
-                // Get the automatically generated ID
-                if (numberOfInsertedRows > 0) {
+            try (PreparedStatement statement = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                statement.setString(1, nonNull.getName());
+                statement.setString(2, nonNull.getIp());
+                statement.setString(3, nonNull.getPort());
+                statement.setInt(4, nonNull.isSecure() ? 1 : 0);
+                if (statement.executeUpdate() > 0) {
                     try (ResultSet resultSet = statement.getGeneratedKeys()) {
                         if (resultSet.next()) {
                             generatedId = Optional.of(resultSet.getInt(1));
                         }
                     }
                 }
-
-                logger.info("Saved server '{}' with id {}", nonNullCustomer.getName(), generatedId.orElse(null));
+                logger.info("Saved server '{}' with id {}", nonNull.getName(), generatedId.orElse(null));
             } catch (SQLException ex) {
                 logger.error("Database error", ex);
             }
-            lastGeneratedId = generatedId;
             return generatedId;
         });
+        lastGeneratedId = generated;
+        return generated;
     }
 
     @Override
     public void update(Server server) {
-        String message = "Aktualizowany serwer jest pusty";
-        Server nonNullCustomer = Objects.requireNonNull(server, message);
-        String sql = "UPDATE server "
-                + "SET "
-                + "name = ?, "
-                + "ip = ?, "
-                + "port = ? "
-                + "WHERE "
-                + "id = ?";
-
+        Server nonNull = Objects.requireNonNull(server, "Aktualizowany serwer jest pusty");
+        String sql = "UPDATE server SET name = ?, ip = ?, port = ?, secure = ? WHERE id = ?";
         connection.ifPresent(conn -> {
             try (PreparedStatement statement = conn.prepareStatement(sql)) {
-
-                statement.setString(1, nonNullCustomer.getName());
-                statement.setString(2, nonNullCustomer.getIp());
-                statement.setString(3, nonNullCustomer.getPort());
-                statement.setInt(4, nonNullCustomer.getId());
-
-                int numberOfUpdatedRows = statement.executeUpdate();
-
-                logger.info("Updated server {} ({} row(s))", nonNullCustomer.getId(), numberOfUpdatedRows);
-
+                statement.setString(1, nonNull.getName());
+                statement.setString(2, nonNull.getIp());
+                statement.setString(3, nonNull.getPort());
+                statement.setInt(4, nonNull.isSecure() ? 1 : 0);
+                statement.setInt(5, nonNull.getId());
+                int rows = statement.executeUpdate();
+                logger.info("Updated server {} ({} row(s))", nonNull.getId(), rows);
             } catch (SQLException ex) {
                 logger.error("Database error", ex);
             }
@@ -154,23 +125,15 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
 
     @Override
     public void delete(Server server) {
-        String message = "Usuwany serwer nie istnieje";
-        Server nonNullCustomer = Objects.requireNonNull(server, message);
-        String sql = "DELETE FROM server WHERE id = ?";
-
+        Server nonNull = Objects.requireNonNull(server, "Usuwany serwer nie istnieje");
         connection.ifPresent(conn -> {
-            try (PreparedStatement statement = conn.prepareStatement(sql)) {
-
-                statement.setInt(1, nonNullCustomer.getId());
-
-                int numberOfDeletedRows = statement.executeUpdate();
-
-                logger.info("Deleted server {} ({} row(s))", nonNullCustomer.getId(), numberOfDeletedRows);
-
+            try (PreparedStatement statement = conn.prepareStatement("DELETE FROM server WHERE id = ?")) {
+                statement.setInt(1, nonNull.getId());
+                int rows = statement.executeUpdate();
+                logger.info("Deleted server {} ({} row(s))", nonNull.getId(), rows);
             } catch (SQLException ex) {
                 logger.error("Database error", ex);
             }
         });
     }
-
 }

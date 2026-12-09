@@ -8,15 +8,15 @@ class ConnectTest {
 
     @Test
     void usesConfiguredPort() {
-        assertEquals(6667, Connect.parsePort("6667"));
-        assertEquals(6697, Connect.parsePort(" 6697 "));
+        assertEquals(6667, Connect.parsePort("6667", true));
+        assertEquals(6697, Connect.parsePort(" 6697 ", false));
     }
 
     @Test
-    void invalidPortFallsBackToTlsPort() {
-        assertEquals(Connect.TLS_PORT, Connect.parsePort(null));
-        assertEquals(Connect.TLS_PORT, Connect.parsePort(""));
-        assertEquals(Connect.TLS_PORT, Connect.parsePort("abc"));
-        assertEquals(Connect.TLS_PORT, Connect.parsePort("70000"));
+    void invalidPortFallsBackToDefaultForTransport() {
+        assertEquals(Connect.TLS_PORT, Connect.parsePort(null, true));
+        assertEquals(Connect.TLS_PORT, Connect.parsePort("", true));
+        assertEquals(Connect.PLAIN_PORT, Connect.parsePort("abc", false));
+        assertEquals(Connect.PLAIN_PORT, Connect.parsePort("70000", false));
     }
 }

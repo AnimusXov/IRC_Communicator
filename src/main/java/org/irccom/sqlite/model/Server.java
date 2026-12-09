@@ -5,6 +5,7 @@ public class Server {
     private String name;
     private String ip;
     private String port;
+    private boolean secure;
 
     public int getId() {
         return id;
@@ -38,17 +39,33 @@ public class Server {
         this.port = port;
     }
 
+    public boolean isSecure() {
+        return secure;
+    }
+
+    public void setSecure(boolean secure) {
+        this.secure = secure;
+    }
+
     public Server(String name, String ip, String port) {
-        this.name = name;
-        this.ip = ip;
-        this.port = port;
+        this(0, name, ip, port, defaultSecure(port));
     }
 
     public Server(int id, String name, String ip, String port) {
+        this(id, name, ip, port, defaultSecure(port));
+    }
+
+    public Server(int id, String name, String ip, String port, boolean secure) {
         this.id = id;
         this.name = name;
         this.ip = ip;
         this.port = port;
+        this.secure = secure;
+    }
+
+    /** TLS default when nothing was chosen: on for 6697, the standard IRC-over-TLS port. */
+    public static boolean defaultSecure(String port) {
+        return port != null && port.trim().equals("6697");
     }
 
     /**
