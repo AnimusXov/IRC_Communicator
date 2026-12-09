@@ -113,8 +113,12 @@ public class IRCHandler {
     @Handler
     public void onConnectionEstablished( ClientConnectionEstablishedEvent event ){
     }
+    // The nick switch itself is done by NickFallbackListener; this only reports it
     @Handler
     public void onNicknameRejected( NickRejectedEvent event){
+	    Message message = new Message("Nick " + event.getAttemptedNick() + " jest niedostępny, używam " + event.getNewNick());
+	    message.setTime(LocalDateTime.now().format(formatter));
+	    controller.newServerMessage(message);
     }
     @Handler
     public void onAccountStatusEvent(UserAccountStatusEvent event){

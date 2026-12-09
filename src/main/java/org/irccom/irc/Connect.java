@@ -2,6 +2,7 @@ package org.irccom.irc;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.irccom.irc.listener.NickFallbackListener;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.kitteh.irc.client.library.Client;
@@ -71,7 +72,10 @@ public class Connect {
             client.shutdown();
         }
         logger.info("Connecting to {}:{} ({})", server.getIp(), port, secure ? "TLS" : "plaintext");
-        client = builder.buildAndConnect();
+        client = builder.build();
+        client.getEventManager().registerEventListener(
+                new NickFallbackListener(user.getNickname(), user.getAlt_nickname()));
+        client.connect();
 
         if (isUserInfo && !isBlank(user.getChannels())) {
             for (String channel : user.getChannels().split(",")) {
