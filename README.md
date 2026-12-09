@@ -210,3 +210,7 @@ src/main/resources/
 ```
 
 See [docs/architecture.md](docs/architecture.md) for more detail.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
