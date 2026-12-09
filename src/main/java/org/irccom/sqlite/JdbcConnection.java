@@ -5,12 +5,12 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Optional;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 public class JdbcConnection {
 
-    private static final Logger LOGGER = Logger.getLogger(JdbcConnection.class.getName());
+    private static final Logger LOGGER = LogManager.getLogger(JdbcConnection.class);
     private static Optional<Connection> connection = Optional.empty();
 
     // config.db is not committed (it holds saved IRC passwords), so the schema
@@ -45,7 +45,7 @@ public class JdbcConnection {
                 createSchemaIfMissing(conn);
                 connection = Optional.of(conn);
             } catch (SQLException ex) {
-                LOGGER.log(Level.SEVERE, null, ex);
+                LOGGER.error("Could not open {}", url, ex);
             }
         }
 
