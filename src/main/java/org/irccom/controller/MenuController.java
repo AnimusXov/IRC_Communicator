@@ -1,6 +1,5 @@
 package org.irccom.controller;
 
-import com.google.common.eventbus.EventBus;
 import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXListView;
 import com.jfoenix.controls.JFXTextField;
@@ -34,7 +33,6 @@ public class MenuController {
     public JFXTextField username;
     public JFXTextField alt_nickname;
     Connect conn = new Connect();
-    EventBus eb = new EventBus();
     public JFXButton addNewServerButton;
     public JFXButton connect;
     public JFXTextField nickname;

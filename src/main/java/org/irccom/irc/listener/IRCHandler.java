@@ -1,9 +1,7 @@
 package org.irccom.irc.listener;
 
-import com.google.common.collect.ImmutableMap;
 import lombok.Setter;
 import net.engio.mbassy.listener.Handler;
-import org.checkerframework.checker.nullness.qual.NonNull;
 import org.irccom.controller.MainWindowController;
 import org.irccom.controller.factory.MessageCompomentFactory;
 import org.irccom.controller.model.PrefixUser;
@@ -28,12 +26,13 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import java.util.Optional;
 import java.util.SortedSet;
 
 public class IRCHandler {
     private final MainWindowController controller;
-    private final ImmutableMap<String, Integer> ctcpQueries = ImmutableMap.of("VERSION", 1, "TIME ", 2, "FINGER ", 3,"PING",4,"PONG",5);
+    private final Map<String, Integer> ctcpQueries = Map.of("VERSION", 1, "TIME ", 2, "FINGER ", 3,"PING",4,"PONG",5);
     Client client = Connect.client.getClient();
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
 
@@ -92,7 +91,6 @@ public class IRCHandler {
 	    controller.addMessageToList(message, event.getChannel());
     }
 
-    @NonNull
     private Optional<SortedSet<ChannelUserMode>> getUserModes( ChannelMessageEvent event ){
     	return event.getChannel().getUserModes(event.getActor());
     }
