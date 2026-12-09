@@ -33,11 +33,17 @@ public final class ConfigLocation {
     private ConfigLocation() {
     }
 
-    /** Returns the database path, creating the folder and migrating a legacy file if needed. */
-    public static Path databasePath() throws IOException {
+    /** The per-user configuration folder (created if missing). */
+    public static Path directory() throws IOException {
         Path dir = configDirectory(System.getProperty("os.name", ""), System.getenv(),
                 Paths.get(System.getProperty("user.home")));
         createDirectory(dir);
+        return dir;
+    }
+
+    /** Returns the database path, creating the folder and migrating a legacy file if needed. */
+    public static Path databasePath() throws IOException {
+        Path dir = directory();
         Path database = dir.resolve(DATABASE_FILE);
         Path legacy = Paths.get(DATABASE_FILE).toAbsolutePath();
         if (migrateLegacy(legacy, database)) {

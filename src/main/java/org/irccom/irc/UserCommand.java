@@ -1,5 +1,7 @@
 package org.irccom.irc;
 
+import org.irccom.logs.LogRedactor;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -69,7 +71,7 @@ public enum UserCommand {
             String target = args.requireWord(usage());
             String text = args.requireRest(usage());
             ctx.irc().sendNotice(target, text);
-            ctx.echo("-> -" + target + "- " + text);
+            ctx.echo("-> -" + target + "- " + LogRedactor.redactOutgoing(target, text));
         }
     },
     NICK("/nick <nowy_nick>", "zmień nick") {
@@ -180,7 +182,9 @@ public enum UserCommand {
     QUOTE("/quote <linia>", "wyślij surową linię protokołu IRC", "raw") {
         @Override
         void execute(Args args, CommandContext ctx) {
-            ctx.irc().sendRaw(args.requireRest(usage()));
+            String line = args.requireRest(usage());
+            ctx.irc().sendRaw(line);
+            ctx.echo("-> " + LogRedactor.redactRaw(line)); // PASS/AUTHENTICATE/OPER/IDENTIFY are masked
         }
     },
     QUIT("/quit [powód]", "rozłącz się z serwerem (program zostaje otwarty)") {

@@ -3,6 +3,7 @@ package org.irccom.irc;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.irccom.irc.listener.NickFallbackListener;
+import org.irccom.logs.LogRedactor;
 import org.irccom.irc.listener.NickServIdentifyListener;
 import org.irccom.sqlite.AuthMethod;
 import org.irccom.sqlite.model.Server;
@@ -70,7 +71,7 @@ public class Connect {
         // Raw traffic is only logged at debug level: it contains NickServ commands.
         builder.listeners()
                 .input(line -> logger.debug("[I] {}", line))
-                .output(line -> logger.debug("[O] {}", line))
+                .output(line -> logger.debug("[O] {}", LogRedactor.redactRaw(line)))
                 .exception(ex -> {
                     if (ex instanceof KittehNagException) {
                         logger.warn(ex.getMessage()); // advisory only, e.g. "connection is insecure"

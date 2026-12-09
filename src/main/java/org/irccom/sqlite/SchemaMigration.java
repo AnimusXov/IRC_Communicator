@@ -46,6 +46,10 @@ public final class SchemaMigration {
                     + "    nick_key  text not null,\n"
                     + "    nick      text not null,\n"
                     + "    primary key (server_id, nick_key)\n"
+                    + ")",
+            "CREATE TABLE IF NOT EXISTS setting (\n"
+                    + "    key   text primary key,\n"
+                    + "    value text\n"
                     + ")"
     };
 

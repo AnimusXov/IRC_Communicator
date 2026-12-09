@@ -190,6 +190,11 @@ class UserCommandTest {
         assertEquals("raw PRIVMSG x :y", ctx.lastCall());
         run("/raw VERSION");
         assertEquals("raw VERSION", ctx.lastCall());
+        run("/quote PASS secret");
+        assertEquals("raw PASS secret", ctx.lastCall());
+        assertEquals("-> PASS ****", ctx.lastEcho(), "the echoed line never shows the password");
+        run("/notice NickServ IDENTIFY secret");
+        assertEquals("-> -NickServ- IDENTIFY ****", ctx.lastEcho());
     }
 
     @Test
