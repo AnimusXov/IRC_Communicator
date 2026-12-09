@@ -1,0 +1,287 @@
+/* Main window (HexChat-style layout) in the app's look:
+   accent #1b75bc, white surfaces, bars #f7f9fb, hairlines #d9dde3. */
+
+.main-window {
+    -accent: #1b75bc;
+    -hairline: #d9dde3;
+    -bar: #f7f9fb;
+    -muted: #7b8794;
+    -mention: #b42318;
+    -fx-background-color: white;
+}
+
+/* ---- menu bar ---- */
+.main-menu {
+    -fx-background-color: -accent;
+    -fx-padding: 2 4 2 4;
+}
+.main-menu > .container > .menu-button > .label {
+    -fx-text-fill: white;
+    -fx-font-size: 13px;
+}
+
+/* ---- channel tree ---- */
+.nav-tree {
+    -fx-background-color: #fbfcfd;
+    -fx-border-color: transparent -hairline transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 4 0 4 0;
+}
+.nav-tree .tree-cell {
+    -fx-background-color: transparent;
+    -fx-padding: 3 6 3 2;
+    -fx-text-fill: #1f2933;
+    -fx-font-size: 13px;
+}
+/* JMetro styles cells through the virtual flow, so the same path is needed here */
+.nav-tree > .virtual-flow > .clipped-container > .sheet > .tree-cell:filled:selected,
+.nav-tree:focused > .virtual-flow > .clipped-container > .sheet > .tree-cell:filled:selected {
+    -fx-background-color: -accent;
+}
+.nav-tree > .virtual-flow > .clipped-container > .sheet > .tree-cell:filled:selected .label {
+    -fx-text-fill: white;
+}
+.nav-tree > .virtual-flow > .clipped-container > .sheet > .tree-cell:filled:selected .tree-disclosure-node > .arrow {
+    -fx-background-color: white;
+}
+.nav-label.server {
+    -fx-font-weight: bold;
+}
+.status-dot {
+    -fx-min-width: 8; -fx-min-height: 8; -fx-max-width: 8; -fx-max-height: 8;
+    -fx-background-radius: 4;
+    -fx-background-color: #9aa5b1;
+}
+.status-dot.connected { -fx-background-color: #2f855a; }
+.status-dot.reconnecting, .status-dot.connecting { -fx-background-color: #dd6b20; }
+.status-dot.disconnected { -fx-background-color: -mention; }
+
+.unread-count {
+    -fx-text-fill: -accent;
+    -fx-font-weight: bold;
+    -fx-font-size: 11px;
+}
+.unread-count.mention {
+    -fx-text-fill: -mention;
+}
+.nav-label.unread {
+    -fx-font-weight: bold;
+}
+.nav-label.mention {
+    -fx-text-fill: -mention;
+}
+
+/* ---- topic bar ---- */
+.topic-bar {
+    -fx-background-color: -bar;
+    -fx-border-color: transparent transparent -hairline transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 4 6 4 6;
+}
+.topic-field {
+    -fx-background-color: white;
+    -fx-border-color: -hairline;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-font-size: 12px;
+}
+.mode-button {
+    -fx-min-width: 22; -fx-pref-width: 22; -fx-min-height: 22; -fx-pref-height: 22;
+    -fx-padding: 0;
+    -fx-background-color: white;
+    -fx-border-color: -hairline;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: #3e4c59;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+.mode-button:selected, .mode-button.active {
+    -fx-background-color: -accent;
+    -fx-border-color: -accent;
+    -fx-text-fill: white;
+}
+
+/* ---- messages ---- */
+.chat-list {
+    -fx-background-color: white;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}
+.chat-list .list-cell {
+    -fx-background-color: white;
+    -fx-padding: 1 6 1 6;
+}
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell,
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled {
+    -fx-background-color: white;
+}
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.chat-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover {
+    -fx-background-color: #eef4fb;
+}
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell.mention-line,
+.chat-list > .virtual-flow > .clipped-container > .sheet > .list-cell.mention-line:filled:hover {
+    -fx-background-color: #fff2b3;
+}
+.chat-cell .msg, .chat-cell .label, .chat-cell .label .text {
+    -fx-font-family: "Consolas", "DejaVu Sans Mono", "Menlo", "Monospaced";
+    -fx-font-size: 13px;
+}
+.col-time {
+    -fx-text-fill: -muted;
+}
+.col-time .text, .time-text { -fx-fill: #7b8794; }
+.col-nick {
+    -fx-alignment: center-right;
+    -fx-text-fill: #1f2933;
+    -fx-font-weight: bold;
+}
+.col-divider {
+    -fx-text-fill: -hairline;
+}
+.col-nick.own { -fx-text-fill: -accent; }
+.col-nick.join { -fx-text-fill: #2f855a; }
+.col-nick.part { -fx-text-fill: -mention; }
+.col-nick.action { -fx-text-fill: #7a3fb8; }
+.col-nick.event { -fx-text-fill: -muted; -fx-font-weight: normal; }
+.col-nick.notice { -fx-text-fill: #8d6e63; }
+.msg-join { -fx-fill: #2f855a; }
+.msg-part { -fx-fill: #b42318; }
+.msg-action { -fx-fill: #7a3fb8; }
+.msg-event { -fx-fill: #616e7c; }
+.msg-log { -fx-fill: #9aa5b1; }
+
+/* ---- bottom tabs ---- */
+.bottom-tabs {
+    -fx-tab-min-height: 24;
+    -fx-tab-max-height: 24;
+}
+.bottom-tabs > .tab-header-area {
+    -fx-padding: 0;
+}
+.bottom-tabs > .tab-header-area > .tab-header-background {
+    -fx-background-color: -bar;
+    -fx-border-color: -hairline transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+.bottom-tabs > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: -bar;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent -hairline transparent transparent;
+    -fx-border-width: 2 1 0 0;
+    -fx-padding: 0 8 0 8;
+}
+.bottom-tabs > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: white;
+    -fx-border-color: -accent -hairline transparent transparent;
+}
+.bottom-tabs .tab .tab-label {
+    -fx-text-fill: #1f2933;
+    -fx-font-size: 12px;
+}
+.bottom-tabs .tab.server .tab-label {
+    -fx-font-weight: bold;
+}
+.bottom-tabs .tab:selected .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+/* ---- input row ---- */
+.input-row {
+    -fx-background-color: -bar;
+    -fx-border-color: -hairline transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 5 6 5 6;
+}
+.nick-button {
+    -fx-background-color: white;
+    -fx-border-color: -hairline;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-text-fill: -accent;
+    -fx-font-weight: bold;
+    -fx-padding: 3 8 3 8;
+}
+.input-field {
+    -fx-background-color: white;
+    -fx-border-color: -accent;
+    -fx-border-width: 1;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+.lag-track {
+    -fx-min-width: 40; -fx-pref-width: 40; -fx-max-width: 40;
+    -fx-min-height: 6; -fx-max-height: 6;
+    -fx-background-color: #e4e7eb;
+}
+.lag-bar {
+    -fx-min-height: 6; -fx-max-height: 6;
+    -fx-background-color: -accent;
+}
+.lag-bar.slow { -fx-background-color: #dd6b20; }
+.lag-bar.bad { -fx-background-color: -mention; }
+.lag-label {
+    -fx-text-fill: -muted;
+    -fx-font-size: 11px;
+    -fx-min-width: 48;
+}
+
+/* ---- user list ---- */
+.user-pane {
+    -fx-background-color: white;
+    -fx-border-color: transparent transparent transparent -hairline;
+    -fx-border-width: 0 0 0 1;
+}
+.users-header {
+    -fx-background-color: -bar;
+    -fx-border-color: transparent transparent -hairline transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 6;
+    -fx-text-fill: #3e4c59;
+    -fx-font-size: 12px;
+}
+.user-list {
+    -fx-background-color: white;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+.user-list .list-cell {
+    -fx-background-color: white;
+    -fx-padding: 2 6 2 6;
+}
+.user-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.user-list:focused > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected {
+    -fx-background-color: -accent;
+}
+.user-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected .user-nick,
+.user-list > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected .user-prefix {
+    -fx-fill: white;
+}
+.user-prefix.op { -fx-fill: #2f855a; }
+.user-prefix.halfop { -fx-fill: #c05621; }
+.user-prefix.voice { -fx-fill: #1b75bc; }
+.user-prefix.owner { -fx-fill: #7a3fb8; }
+.user-nick { -fx-fill: #1f2933; }
+.user-nick.away { -fx-fill: #9aa5b1; -fx-font-style: italic; }
+.user-nick.own { -fx-fill: #1b75bc; }
+.user-buttons {
+    -fx-background-color: -bar;
+    -fx-border-color: -hairline transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+.user-button {
+    -fx-background-color: white;
+    -fx-border-color: -hairline;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-font-size: 11px;
+    -fx-padding: 2 4 2 4;
+    -fx-text-fill: #1f2933;
+}
+.user-button:hover {
+    -fx-border-color: -accent;
+}
