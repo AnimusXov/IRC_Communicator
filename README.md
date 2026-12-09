@@ -110,6 +110,7 @@ commands show "Nieznana komenda" in the current tab and are not sent.
 - [Kitteh IRC Client Library](https://github.com/KittehOrg/KittehIRCClientLib) 7.4.0
 - JFoenix 9.0.10 and JMetro 11 (UI controls and styling)
 - SQLite through `sqlite-jdbc`
+- java-keyring (OS password store, uses JNA)
 - Lombok, Log4j 2, Apache Commons Validator
 - Maven
 
@@ -175,27 +176,51 @@ permissions. The log shows the database path on startup (`Using database ...`).
 Older versions created `config.db` in the working directory. If such a file
 exists and there's no database in the new folder yet, it's copied over once.
 The old file is left in place, so delete it yourself once you've checked the
-copy, because it may contain passwords.
+copy, because it may contain plain-text passwords.
 
 The database stores:
 
 | Table        | Contents                                                                        |
 |--------------|---------------------------------------------------------------------------------|
 | `server`     | id, display name, host, port, TLS flag                                          |
-| `user`       | settings per server id: nickname, alternative nickname, real name, username, **password**, auto-join channels, login method |
+| `user`       | settings per server id: nickname, alternative nickname, real name, username, auto-join channels, login method (the `password` column is only kept for migrating old databases, see below) |
 | `preference` | nickname colour settings                                                        |
 
-> **Warning: passwords are stored in plain text.** The password from the user
-> settings is saved in `config.db` without encryption. Anyone who can read the
-> file can read the password. To avoid storing a password, leave the field empty.
-> When you delete a server, its user settings, including the password, are
-> deleted too. On startup the app also removes user settings that no longer
-> belong to any server (older versions could leave these behind). `*.db` is in
-> `.gitignore`. Never commit or share this file.
+When you delete a server, its user settings and saved password are deleted too.
+On startup the app also removes user settings that no longer belong to any server
+(older versions could leave these behind). `*.db` is in `.gitignore`. Never commit
+or share this file.
 
-How the saved password is used depends on the server's login method (see below).
-All password access goes through one interface (`PasswordStore`), so the storage
-can be changed without touching the rest of the code.
+## Saved passwords
+
+Passwords are **not** stored in `config.db`. They go into the operating system's
+password store, through the [java-keyring](https://github.com/javakeyring/java-keyring)
+library:
+
+| OS | Where |
+|----|-------|
+| Windows | Windows Credential Manager (Control Panel → Credential Manager → Windows Credentials) |
+| macOS | Keychain |
+| Linux | Secret Service API over D-Bus: GNOME Keyring, KWallet or another compatible service |
+
+There's one entry per server, under the service name `IRC_Communicator` and the
+account `server:<id>`. It's deleted together with the server.
+
+In the server editor the password field stays empty when a password is saved and
+shows "(zapisane w systemowym magazynie haseł)". Typing a new password replaces the
+saved one; leaving the field empty keeps it; "Usuń zapisane hasło" removes it.
+
+**No keyring available** (for example Linux without a running Secret Service): the
+app never falls back to storing passwords on disk. It tells you once why, keeps a
+password you type only until the app closes, and asks for it in a dialog when you
+connect to a server that uses a login method.
+
+**Migration from older versions**: older versions kept passwords in plain text in
+the `user.password` column. On startup each such password is copied into the
+keyring, read back to check it, and then removed from the database (set to NULL).
+If there's no keyring, the old passwords stay in the database (and are still used
+for logging in) and the start screen asks once whether to delete them. Passwords
+are never written to the log.
 
 ## Connection security
 
@@ -232,6 +257,9 @@ traffic includes NickServ commands, so don't share that log.
 - Only one network connection at a time. No chat logging to disk, no channel list
   browser window (`/list` prints to the server tab), no DCC.
 - The ignore list only lasts for the session.
+- The keyring integration was tested on Windows (Credential Manager). macOS
+  Keychain and Linux Secret Service are supported by the library but haven't been
+  tried with this app.
 - Channel keys aren't remembered for re-joining after a reconnect.
 - The +t/+n menu items toggle based on the modes the client knows about. They
   don't show the current state.
@@ -255,7 +283,8 @@ src/main/java/org/irccom/
 ├── irc/                        connection setup (Connect), login policy, slash commands (UserCommand, CommandContext, IrcActions), reconnect policy
 │   ├── listener/               Kitteh event handlers (IRCHandler, ConnectionListener, NickFallbackListener, NickServIdentifyListener)
 │   └── model/                  chat message / channel models
-└── sqlite/                     config.db location, schema migration, DAOs, PasswordStore
+├── passwords/                  PasswordStore, OS keyring backend, session-only fallback, migration of old passwords
+└── sqlite/                     config.db location, schema migration, DAOs
 src/main/resources/
 ├── fxml/                       window layouts
 ├── stylesheet/                 CSS

@@ -1,5 +1,8 @@
 package org.irccom.sqlite;
 
+import org.irccom.passwords.InMemorySecretBackend;
+import org.irccom.passwords.KeyringPasswordStore;
+import org.irccom.passwords.Passwords;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
 import org.junit.jupiter.api.AfterEach;
@@ -53,9 +56,13 @@ class SchemaMigrationTest {
             assertEquals(0, rs.getInt("secure"));
         }
 
-        UserGenericDaoImpl users = new UserGenericDaoImpl(Optional.of(conn), new SqlitePasswordStore(Optional.of(conn)));
+        // plain-text passwords from old versions move to the keyring on startup
+        InMemorySecretBackend keyring = new InMemorySecretBackend();
+        Passwords passwords = Passwords.create(Optional.of(keyring), Optional.of(conn));
+        UserGenericDaoImpl users = new UserGenericDaoImpl(Optional.of(conn), passwords.store());
         User kot = users.get(1).orElseThrow();
         assertEquals("pw", kot.getPassword());
+        assertEquals("pw", keyring.entries.get("server:1"));
         assertEquals(AuthMethod.SERVER_PASSWORD, kot.getAuthMethod());
         assertFalse(users.get(0).isPresent(), "orphaned row removed");
     }
@@ -67,7 +74,7 @@ class SchemaMigrationTest {
         int id = servers.save(new Server(0, "Libera", "irc.libera.chat", "6667", true)).orElseThrow();
         assertTrue(servers.get(id).orElseThrow().isSecure());
 
-        SqlitePasswordStore store = new SqlitePasswordStore(Optional.of(conn));
+        KeyringPasswordStore store = new KeyringPasswordStore(new InMemorySecretBackend());
         UserGenericDaoImpl users = new UserGenericDaoImpl(Optional.of(conn), store);
         User user = new User(id, "kot", "kot_", "Kot", "kot", "secret", "#java");
         user.setAuthMethod(AuthMethod.SASL_PLAIN);
@@ -78,9 +85,22 @@ class SchemaMigrationTest {
         assertEquals(AuthMethod.SASL_PLAIN, loaded.getAuthMethod());
         assertEquals("secret", loaded.getPassword());
 
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("select password from user")) {
+            rs.next();
+            assertEquals(null, rs.getString(1), "password never written to the database");
+        }
+
         loaded.setPassword("");
         users.update(loaded);
-        assertFalse(store.getPassword(id).isPresent(), "empty password removes it");
+        assertEquals(Optional.of("secret"), store.getPassword(id), "empty password keeps the stored one");
+
+        loaded.setClearPassword(true);
+        users.update(loaded);
+        assertFalse(store.getPassword(id).isPresent(), "clear flag removes it");
+
+        users.save(user);
+        users.delete(user);
+        assertFalse(store.getPassword(id).isPresent(), "deleting the user row deletes the keyring entry");
     }
 
     @Test

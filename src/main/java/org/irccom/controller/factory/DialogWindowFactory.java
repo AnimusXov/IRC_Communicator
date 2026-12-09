@@ -31,6 +31,23 @@ public class DialogWindowFactory {
         alert.showAndWait();
     }
 
+    /** Asks for a password; empty when cancelled. The value is not stored anywhere. */
+    public static Optional<String> askPassword(String title, String content) {
+        Dialog<String> dialog = new Dialog<>();
+        dialog.setTitle(title);
+        dialog.setHeaderText(content);
+        PasswordField field = new PasswordField();
+        field.setPromptText("Hasło");
+        dialog.getDialogPane().setContent(field);
+        ButtonType ok = new ButtonType("Połącz", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Bez hasła", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(ok, cancel);
+        dialog.setResultConverter(button -> button == ok ? field.getText() : null);
+        Theme.apply(dialog.getDialogPane().getScene());
+        javafx.application.Platform.runLater(field::requestFocus);
+        return dialog.showAndWait().filter(value -> !value.isEmpty());
+    }
+
     public static void showInfo(String title, String content) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION, content, ButtonType.OK);
         alert.setTitle(title);
