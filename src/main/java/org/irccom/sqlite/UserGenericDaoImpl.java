@@ -156,9 +156,9 @@ public class UserGenericDaoImpl implements GenericDao<User, Integer> {
 
     @Override
     public void delete(User user) {
-        String message = "Usuwany serwer nie istnieje";
+        String message = "Usuwany użytkownik nie istnieje";
         User nonNullCustomer = Objects.requireNonNull(user, message);
-        String sql = "DELETE FROM server WHERE id = ?";
+        String sql = "DELETE FROM user WHERE id = ?";
 
         connection.ifPresent(conn -> {
             try (PreparedStatement statement = conn.prepareStatement(sql)) {

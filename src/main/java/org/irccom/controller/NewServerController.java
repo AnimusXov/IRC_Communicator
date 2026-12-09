@@ -10,6 +10,8 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.layout.StackPane;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.irccom.controller.custom.ChannelCellFactory;
 import org.irccom.helper.Converter;
 import org.irccom.helper.GlobalInstances;
@@ -19,11 +21,12 @@ import org.irccom.sqlite.GenericDao;
 import org.irccom.sqlite.ServerGenericDaoImpl;
 import org.irccom.sqlite.UserGenericDaoImpl;
 
-import java.util.ArrayList;
-import java.util.Arrays;
+
 import java.util.Optional;
 
 public class NewServerController   {
+
+    private static final Logger logger = LogManager.getLogger(NewServerController.class);
 
     public JFXButton addNewChannelButton;
     Converter converter = new org.irccom.helper.Converter();
@@ -45,6 +48,8 @@ public class NewServerController   {
     public StackPane stackPane;
 
     GlobalInstances helper = new GlobalInstances();
+    // id of the server saved from this window (new server mode)
+    private Optional<Integer> savedServerId = Optional.empty();
 
     private final ObservableSet<String> channelsSet = FXCollections.observableSet();
 
@@ -70,10 +75,13 @@ public class NewServerController   {
                 newServerPort.getText()
         );
         if(isUpdate) {
+            // without the id the UPDATE matched no row
+            server.setId(helper.getSelectedServerServer().getId());
             SERVER_DAO.update(server);
         }
-        else
-        SERVER_DAO.save(server);
+        else {
+            savedServerId = SERVER_DAO.save(server);
+        }
 
     }
     private void saveNewUser(boolean isUpdate){
@@ -85,22 +93,32 @@ public class NewServerController   {
         user.setUsername(newServerUsername.getText());
         user.setPassword(newServerPassword.getText());
 
-        if(!channelsSet.isEmpty()) {
-            String channelString = String.join(",", autoJoinChannelsListView.getItems());
-            user.setChannels(channelString);
-            channelsSet.clear();
-            channelsSet.addAll(autoJoinChannelsListView.getItems());
+        // read the list view directly so edited and removed channels are saved too
+        if(!autoJoinChannelsListView.getItems().isEmpty()) {
+            user.setChannels(String.join(",", autoJoinChannelsListView.getItems()));
         }
+        channelsSet.clear();
+        channelsSet.addAll(autoJoinChannelsListView.getItems());
+
+        int serverId;
         if(isUpdate) {
-            user.setId(helper.getSelectedServerServer().getId());
-            if(USER_DAO.get(helper.getSelectedServerServer().getId()).isPresent()) {
-                USER_DAO.update(user);
-            }
-            else
+            serverId = helper.getSelectedServerServer().getId();
+        }
+        else if(savedServerId.isPresent()) {
+            serverId = savedServerId.get();
+        }
+        else {
+            // the user row is keyed by server id, so the server has to be saved first
+            logger.warn("Save the server before saving user settings");
+            return;
+        }
+        user.setId(serverId);
+        if(USER_DAO.get(serverId).isPresent()) {
+            USER_DAO.update(user);
+        }
+        else {
             USER_DAO.save(user);
         }
-        if(!isUpdate)
-        USER_DAO.save(user);
     }
 
     @FXML

@@ -26,6 +26,7 @@ import org.irccom.sqlite.UserGenericDaoImpl;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.Optional;
 
 public class MenuController {
 
@@ -88,25 +89,16 @@ public class MenuController {
     serverList.refresh();
     }
 
-    // Check if server has an user binded to it
-    private boolean isUserInfo(){
-        return USER_DAO.get(serverList.getSelectionModel().getSelectedItem().getId()).isPresent();
-    }
 
-    private void setEmpty(JFXTextField txtField){
-        if(txtField.getText().isEmpty());
-    }
 
     // Action after connect button has been pressed
     @FXML
     private void handleConnectButtonAction(ActionEvent event) throws IOException {
         if(!serverList.getSelectionModel().isEmpty()) {
             Server server = serverList.getSelectionModel().getSelectedItem();
-            User user = new User(nickname.getText(), alt_nickname.getText(), username.getText());
-            if (isUserInfo()) {
-                user = USER_DAO.get(serverList.getSelectionModel().getSelectedItem().getId()).get();
-            }
-            conn.connect(server, user,isUserInfo());
+            Optional<User> savedUser = USER_DAO.get(server.getId());
+            User user = savedUser.orElseGet(() -> new User(nickname.getText(), alt_nickname.getText(), username.getText()));
+            conn.connect(server, user, savedUser.isPresent());
             openNewWindow("main_window.fxml", true, "JFFX");
         }
     }
@@ -119,15 +111,18 @@ public class MenuController {
     @FXML
     private void handleDeleteServerButtonAction(ActionEvent event) throws IOException {
         // If user chooses a confirm button, server will be deleted.
-         if(
-         DialogWindowFactory.showConfirmDialog("Potwierdzenie usunięcia","Czy aby napewno usunąć "
-                + serverList.getSelectionModel().getSelectedItem().getName() + "?")){
-             if(!serverList.getSelectionModel().isEmpty()) {
-                 SERVER_DAO.delete(serverList.getSelectionModel().getSelectedItem());
-                 serverList.getItems().remove(serverList.getSelectionModel().getSelectedItem());
-                 serverList.refresh();
-             }
-         }
+        if(serverList.getSelectionModel().isEmpty()) {
+            return;
+        }
+        Server server = serverList.getSelectionModel().getSelectedItem();
+        if(DialogWindowFactory.showConfirmDialog("Potwierdzenie usunięcia","Czy aby napewno usunąć "
+                + server.getName() + "?")){
+            // remove the saved user settings (incl. password) together with the server
+            USER_DAO.get(server.getId()).ifPresent(USER_DAO::delete);
+            SERVER_DAO.delete(server);
+            serverList.getItems().remove(server);
+            serverList.refresh();
+        }
 
     }
 

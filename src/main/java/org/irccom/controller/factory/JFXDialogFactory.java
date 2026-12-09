@@ -26,7 +26,7 @@ public JFXDialogFactory( MainWindowController mainWindowController ){ this.mainW
 public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> controls, String header, String body, int type ){
 	
 	TextField textField = new TextField();
-	if ( type == 2 ) {
+	if ( type == 2 && mainWindowController.pointerCurrentChannel != null ) {
 		mainWindowController.pointerCurrentChannel.getTopic().getValue().ifPresent(textField::setText);
 	}
 	BoxBlur blur = new BoxBlur(3, 3, 3);
@@ -51,12 +51,19 @@ public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> c
 		Platform.runLater(() -> {
 			switch ( type ) {
 				case 1:
-					if ( !textField.getText().isEmpty() ) {
-						mainWindowController.getClient().addChannel(textField.getText());
-						break;
+					// an empty name used to fall through to the topic branch
+					String channel = textField.getText().trim();
+					if ( !channel.isEmpty() && channel.chars().noneMatch(Character::isWhitespace) ) {
+						mainWindowController.getClient().addChannel(channel);
 					}
+					break;
 				case 2:
-					mainWindowController.pointerCurrentChannel.setTopic(textField.getText());
+					if ( mainWindowController.pointerCurrentChannel != null ) {
+						mainWindowController.pointerCurrentChannel.setTopic(textField.getText());
+					}
+					break;
+				default:
+					break;
 			}
 			
 		});
