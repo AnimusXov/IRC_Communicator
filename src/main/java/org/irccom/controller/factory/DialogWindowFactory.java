@@ -2,6 +2,8 @@ package org.irccom.controller.factory;
 
 import javafx.scene.control.*;
 
+import org.irccom.helper.Theme;
+
 import java.util.Optional;
 
 public class DialogWindowFactory {
@@ -15,6 +17,7 @@ public class DialogWindowFactory {
                 no);
 
         alert.setTitle(title);
+        Theme.apply(alert.getDialogPane().getScene());
         Optional<ButtonType> result = alert.showAndWait();
 
         return result.orElse(no) == yes;
