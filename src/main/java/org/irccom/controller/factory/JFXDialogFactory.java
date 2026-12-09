@@ -6,7 +6,10 @@ import com.jfoenix.controls.JFXDialogLayout;
 import com.jfoenix.controls.events.JFXDialogEvent;
 import javafx.application.Platform;
 import javafx.scene.Node;
+import javafx.collections.FXCollections;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.effect.BoxBlur;
@@ -15,6 +18,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.irccom.controller.MainWindowController;
+import org.kitteh.irc.client.library.element.mode.ModeInfo;
 
 import java.util.List;
 
@@ -62,6 +66,9 @@ public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> c
 						mainWindowController.pointerCurrentChannel.setTopic(textField.getText());
 					}
 					break;
+				case 3:
+					mainWindowController.setChannelKey(textField.getText().trim());
+					break;
 				default:
 					break;
 			}
@@ -73,6 +80,43 @@ public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> c
 }
 
 
+
+// Shows a channel's ban list; selected entries can be removed (-b)
+public void createBanListDialog( StackPane root, Node blurredNode, String channelName, List<ModeInfo> bans ){
+	ListView<ModeInfo> list = new ListView<>(FXCollections.observableArrayList(bans));
+	list.setPrefSize(420, 240);
+	list.setPlaceholder(new Label("Brak zbanowanych użytkowników"));
+	list.setCellFactory(view -> new ListCell<ModeInfo>(){
+		@Override
+		protected void updateItem( ModeInfo item, boolean empty ){
+			super.updateItem(item, empty);
+			setText(empty || item == null ? null
+					: item.getMask().asString() + item.getCreator().map(creator -> "  (" + creator + ")").orElse(""));
+		}
+	});
+	JFXButton unban = new JFXButton("Usuń bana");
+	JFXButton close = new JFXButton("Zamknij");
+	for ( JFXButton button : new JFXButton[]{unban, close} ) {
+		button.setStyle("-fx-background-color: #29b6f6; -fx-text-fill: white;");
+		button.getStyleClass().add("confirm-button");
+	}
+	JFXDialogLayout dialogLayout = new JFXDialogLayout();
+	dialogLayout.setHeading(new Label("Lista zbanowanych użytkowników " + channelName));
+	dialogLayout.setBody(list);
+	dialogLayout.setActions(unban, close);
+	JFXDialog dialog = new JFXDialog(root, dialogLayout, JFXDialog.DialogTransition.TOP);
+	unban.setOnAction(event -> {
+		ModeInfo selected = list.getSelectionModel().getSelectedItem();
+		if ( selected != null ) {
+			selected.remove();
+			list.getItems().remove(selected);
+		}
+	});
+	close.setOnAction(event -> dialog.close());
+	dialog.setOnDialogClosed(event -> blurredNode.setEffect(null));
+	blurredNode.setEffect(new BoxBlur(3, 3, 3));
+	dialog.show();
+}
 
 public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXButton> controls,List<JFXButton> controls2, String header, String body, int type ){
 	

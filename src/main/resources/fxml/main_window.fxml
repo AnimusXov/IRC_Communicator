@@ -102,15 +102,15 @@
                         <Menu mnemonicParsing="false" text="Kanał">
                           <items>
                             <MenuItem id="topicMenuItem" mnemonicParsing="false" onAction="#onTopicMenuItemClicked" text="Zmień Temat" />
-                              <MenuItem mnemonicParsing="false" text="Tryb Chronionego Tematu" />
-                              <MenuItem mnemonicParsing="false" text="Ustaw Hasło" />
-                              <MenuItem mnemonicParsing="false" text="Żadnych Wiadomości z Zewnątrz" />
-                              <MenuItem mnemonicParsing="false" text="Lista Zbanowanych Użytkowników" />
+                              <MenuItem mnemonicParsing="false" onAction="#onProtectedTopicMenuItemClicked" text="Tryb Chronionego Tematu" />
+                              <MenuItem mnemonicParsing="false" onAction="#onChannelKeyMenuItemClicked" text="Ustaw Hasło" />
+                              <MenuItem mnemonicParsing="false" onAction="#onNoExternalMessagesMenuItemClicked" text="Żadnych Wiadomości z Zewnątrz" />
+                              <MenuItem mnemonicParsing="false" onAction="#onBannedMenuItemClicked" text="Lista Zbanowanych Użytkowników" />
                           </items>
                         </Menu>
                                 <Menu mnemonicParsing="false" text="Pomoc">
                                     <items>
-                                        <MenuItem mnemonicParsing="false" text="O programie" />
+                                        <MenuItem mnemonicParsing="false" onAction="#onAboutMenuItemClicked" text="O programie" />
                                     </items>
                                 </Menu>
                             </menus>
