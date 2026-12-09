@@ -9,11 +9,13 @@ import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.control.CheckBox;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
+import org.irccom.App;
 import org.irccom.controller.custom.ListViewComparator;
 import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.GlobalInstances;
@@ -38,6 +40,7 @@ public class MenuController {
     public JFXButton addNewServerButton;
     public JFXButton connect;
     public JFXTextField nickname;
+    public CheckBox useGlobalSettings;
     private boolean isSortedReversed = false;
     GlobalInstances helper = new GlobalInstances();
 
@@ -97,9 +100,21 @@ public class MenuController {
             Server server = serverList.getSelectionModel().getSelectedItem();
             Optional<User> savedUser = USER_DAO.get(server.getId());
             User user = savedUser.orElseGet(() -> new User(nickname.getText(), alt_nickname.getText(), username.getText()));
+            if (savedUser.isPresent() && useGlobalSettings.isSelected()) {
+                // "Użyj globalnych ustawień": the start screen's names win over the server's
+                // saved ones; saved real name, password and channels are still used
+                user.setNickname(nickname.getText());
+                user.setAlt_nickname(alt_nickname.getText());
+                user.setUsername(username.getText());
+            }
             conn.connect(server, user, savedUser.isPresent());
             openNewWindow("main_window.fxml", true, "JFFX");
         }
+    }
+
+    @FXML
+    private void handleExitButtonAction(ActionEvent event) {
+        App.exit();
     }
 
     @FXML

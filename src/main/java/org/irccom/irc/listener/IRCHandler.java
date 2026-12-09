@@ -149,6 +149,13 @@ public class IRCHandler {
     @Handler
     public void onKnock(ChannelKnockEvent event){
     }
+    // Ban list replies requested from the "Kanał" menu
+    @Handler
+    public void onModeInfoList(ChannelModeInfoListEvent event){
+    	if(event.getMode().getChar() == 'b'){
+    		controller.showBanList(event.getChannel(), event.getModeInfo());
+	    }
+    }
   
    
     

@@ -24,6 +24,8 @@ import javafx.util.Callback;
 import javafx.util.Duration;
 
 import lombok.SneakyThrows;
+import org.irccom.App;
+import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.controller.factory.JFXDialogFactory;
 import org.irccom.controller.factory.MessageCompomentFactory;
 import org.irccom.controller.factory.SceneFactory;
@@ -32,6 +34,7 @@ import org.irccom.controller.preset.Config;
 import org.irccom.helper.Validator;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.irccom.irc.ChannelModes;
 import org.irccom.irc.Connect;
 import org.irccom.irc.UserCommand;
 import org.irccom.irc.listener.IRCHandler;
@@ -40,6 +43,7 @@ import org.irccom.irc.model.Message;
 import org.kitteh.irc.client.library.Client;
 import org.kitteh.irc.client.library.element.Channel;
 import org.kitteh.irc.client.library.element.User;
+import org.kitteh.irc.client.library.element.mode.ModeInfo;
 import org.kitteh.irc.client.library.element.mode.ModeStatus;
 
 import java.io.IOException;
@@ -48,6 +52,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -88,6 +95,8 @@ public Label labelRightBottom;
     Hashtable<String, ObservableList<Message>> setOfPrivateMessageObsLists = new Hashtable<>();
     Hashtable<String, Tab> hashTableOfTabs = new Hashtable<>();
     public Channel pointerCurrentChannel;
+    // channels whose ban list was requested from the menu
+    private final Set<String> pendingBanLists = ConcurrentHashMap.newKeySet();
     Config config = new Config();
     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
     IRCHandler IRCHandler = new IRCHandler(this);
@@ -289,8 +298,7 @@ public Label labelRightBottom;
 				    kick.setOnAction(event -> {
 				    	client.commands().kick(pointerCurrentChannel).target(cell.getItem().getUser()).execute();
 				    });
-				    ban.setOnAction(event -> {
-				    });
+				    ban.setOnAction(event -> banAndKick(cell.getItem().getUser()));
 				    op.setOnAction(event -> {
 					    client.getServerInfo().getChannelUserMode('o').ifPresent(mode ->
 							    pointerCurrentChannel.commands().mode().add(ModeStatus.Action.ADD, mode, cell.getItem().getUser()).execute());
@@ -616,12 +624,7 @@ private void onPreferencesMenuItemClicked(ActionEvent event) throws IOException{
 // Exit the application
 @FXML
 private void onExitMenuItemClicked(ActionEvent event){
-    if(client != null) {
-	    client.shutdown();
-    }
-	Platform.exit();
-	System.exit(0);
-	
+	App.exit(); // App.stop() disconnects the client
 }
 // Change the topic
 @FXML
@@ -634,11 +637,96 @@ private void onTopicMenuItemClicked( ActionEvent event)  {
 }
 @FXML
 private void onBannedMenuItemClicked( ActionEvent event)  {
-	if(pointerCurrentChannel!=null) {
+	if(pointerCurrentChannel == null) {
+		return;
+	}
+	Channel channel = pointerCurrentChannel;
+	client.getServerInfo().getChannelMode('b').ifPresent(banMode -> {
+		// re-enabling tracking makes Kitteh request the list again; the reply arrives
+		// as a ChannelModeInfoListEvent (see IRCHandler.onModeInfoList)
+		pendingBanLists.add(channel.getLowerCaseName());
+		channel.setModeInfoTracking(banMode, false);
+		channel.setModeInfoTracking(banMode, true);
+	});
+}
+
+// Called from IRCHandler when a channel's ban list arrives
+public void showBanList(Channel channel, List<ModeInfo> bans){
+	if(!pendingBanLists.remove(channel.getLowerCaseName())) {
+		return; // not requested from the menu
+	}
+	Platform.runLater(() -> JFXDialogFactory.createBanListDialog(stackRootPane, borderPane, channel.getName(), bans));
+}
+
+@FXML
+private void onProtectedTopicMenuItemClicked(ActionEvent event){
+	toggleChannelMode('t');
+}
+
+@FXML
+private void onNoExternalMessagesMenuItemClicked(ActionEvent event){
+	toggleChannelMode('n');
+}
+
+@FXML
+private void onChannelKeyMenuItemClicked(ActionEvent event){
+	if(pointerCurrentChannel != null) {
 		JFXButton button = new JFXButton("Zmień");
 		button.setStyle("-fx-background-color: #29b6f6");
-		JFXDialogFactory.createJFXDialog(stackRootPane, borderPane, Collections.singletonList(button), "Ustawienia tematu", "Wprowadź temat", 2);
+		JFXDialogFactory.createJFXDialog(stackRootPane, borderPane, Collections.singletonList(button), "Hasło kanału",
+				"Wprowadź hasło (puste usuwa hasło)", 3);
 	}
+}
+
+// Sets or removes the channel key (+k); an empty key removes it
+public void setChannelKey(String key){
+	Channel channel = pointerCurrentChannel;
+	if(channel == null) {
+		return;
+	}
+	client.getServerInfo().getChannelMode('k').ifPresent(keyMode -> {
+		if(key.isEmpty()) {
+			// many servers require the current key (or any value) to remove it
+			String current = channel.getModes().getByMode('k').stream()
+					.map(status -> status.getParameter().orElse("*"))
+					.findFirst().orElse("*");
+			channel.commands().mode().add(ModeStatus.Action.REMOVE, keyMode, current).execute();
+		}
+		else if(ChannelModes.isValidKey(key)) {
+			channel.commands().mode().add(ModeStatus.Action.ADD, keyMode, key).execute();
+		}
+		else {
+			addLocalServerMessage("Hasło kanału nie może zawierać spacji ani przecinków");
+		}
+	});
+}
+
+// Switches a flag mode such as +t or +n on the current channel
+private void toggleChannelMode(char mode){
+	Channel channel = pointerCurrentChannel;
+	if(channel == null) {
+		return;
+	}
+	boolean isSet = channel.getModes().containsMode(mode);
+	client.getServerInfo().getChannelMode(mode).ifPresent(channelMode ->
+			channel.commands().mode().add(isSet ? ModeStatus.Action.REMOVE : ModeStatus.Action.ADD, channelMode).execute());
+}
+
+// Bans nick!*@host (nick!*@* if the host is unknown) and kicks the user
+private void banAndKick(User user){
+	Channel channel = pointerCurrentChannel;
+	if(channel == null || user == null) {
+		return;
+	}
+	String mask = ChannelModes.banMask(user.getNick(), user.getHost());
+	client.getServerInfo().getChannelMode('b').ifPresent(banMode ->
+			channel.commands().mode().add(ModeStatus.Action.ADD, banMode, mask).execute());
+	client.commands().kick(channel).target(user).execute();
+}
+
+@FXML
+private void onAboutMenuItemClicked(ActionEvent event){
+	DialogWindowFactory.showInfo("O programie", "IRC Communicator\nKlient IRC napisany w Javie (JavaFX).");
 }
 
 @FXML
