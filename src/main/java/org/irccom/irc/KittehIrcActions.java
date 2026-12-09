@@ -1,5 +1,6 @@
 package org.irccom.irc;
 
+import org.irccom.connection.ChannelKeys;
 import org.kitteh.irc.client.library.Client;
 import org.kitteh.irc.client.library.element.Channel;
 import org.kitteh.irc.client.library.element.mode.ModeStatus;
@@ -14,10 +15,12 @@ public class KittehIrcActions implements IrcActions {
 
     private final Supplier<Client> client;
     private final ReconnectPolicy reconnectPolicy;
+    private final ChannelKeys channelKeys;
 
-    public KittehIrcActions(Supplier<Client> client, ReconnectPolicy reconnectPolicy) {
+    public KittehIrcActions(Supplier<Client> client, ReconnectPolicy reconnectPolicy, ChannelKeys channelKeys) {
         this.client = client;
         this.reconnectPolicy = reconnectPolicy;
+        this.channelKeys = channelKeys;
     }
 
     private Client client() {
@@ -34,8 +37,13 @@ public class KittehIrcActions implements IrcActions {
     }
 
     @Override
-    public void join(String channel) {
-        client().addChannel(channel);
+    public void join(String channel, String key) {
+        if (key == null || key.isEmpty()) {
+            client().addChannel(channel);
+        } else {
+            channelKeys.remember(channel, key);
+            client().addKeyProtectedChannel(channel, key);
+        }
     }
 
     @Override
@@ -45,6 +53,7 @@ public class KittehIrcActions implements IrcActions {
         } else {
             client().removeChannel(channel, reason);
         }
+        channelKeys.forget(channel);
     }
 
     @Override

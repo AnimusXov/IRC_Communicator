@@ -6,7 +6,8 @@ package org.irccom.irc;
  */
 public interface IrcActions {
 
-    void join(String channel);
+    /** Joins a channel; a non-empty key is remembered for re-joining after a reconnect. */
+    void join(String channel, String key);
 
     void part(String channel, String reason);
 

@@ -19,6 +19,8 @@ public class Message {
     private Kind kind = Kind.MESSAGE;
     /** The line mentions the user's nick. */
     private boolean highlight;
+    /** Scrollback read from the log file: shown dimmed and never written to the log again. */
+    private boolean fromLog;
 
     public enum Kind {
         /** {@code <nick> text} */
@@ -29,6 +31,13 @@ public class Message {
         NOTICE,
         /** join/part/quit/nick/mode lines and local information */
         EVENT
+    }
+
+    /** A line read back from a log file (already formatted, including its time). */
+    public static Message fromLog(String line) {
+        Message message = of(Kind.EVENT, null, line, null);
+        message.setFromLog(true);
+        return message;
     }
 
     public static Message of(Kind kind, String nickname, String text, String time) {

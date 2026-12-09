@@ -27,6 +27,12 @@ public class MessageCell extends JFXListCell<Message> {
             setStyle("");
             return;
         }
+        if (item.isFromLog()) {
+            // scrollback from the log file: one dimmed line, already formatted
+            setGraphic(new TextFlow(styled(item.getMessage(), "-fx-fill: #9e9e9e;")));
+            setStyle("");
+            return;
+        }
         TextFlow flow = new TextFlow();
         if (item.getTime() != null) {
             flow.getChildren().add(styled(item.getTime() + " ", "-fx-fill: #757575;"));

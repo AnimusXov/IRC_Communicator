@@ -15,7 +15,6 @@ import javafx.scene.layout.StackPane;
 import org.irccom.controller.custom.ChannelCellFactory;
 import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.Converter;
-import org.irccom.helper.GlobalInstances;
 import org.irccom.passwords.Passwords;
 import org.irccom.sqlite.model.Server;
 import org.irccom.sqlite.model.User;
@@ -55,7 +54,8 @@ public class NewServerController   {
     public JFXButton newUserAddButton;
     public StackPane stackPane;
 
-    GlobalInstances helper = new GlobalInstances();
+    /** Server being edited, or null when adding a new one (set by the caller after loading). */
+    private Server editedServer;
     // id of the server saved from this window (new server mode)
     private Optional<Integer> savedServerId = Optional.empty();
 
@@ -63,15 +63,15 @@ public class NewServerController   {
 
     @FXML
     private void handleNewServerSaveButtonAction(ActionEvent event) {
-       saveNewSever(helper.getPopulate());
+       saveNewSever(isEditing());
     }
     @FXML
     private void handleNewUserSaveButtonAction(ActionEvent event) {
-        saveNewUser(helper.getPopulate());
+        saveNewUser(isEditing());
     }
     @FXML
     private void handleNewChannelListButtonAction(ActionEvent event) {
-        saveNewChannelList(helper.getPopulate());
+        saveNewChannelList(isEditing());
     }
 
     // auto-join channels are stored in the user row, so this saves the user settings
@@ -82,7 +82,7 @@ public class NewServerController   {
     // id of the server this window edits: the selected one, or the one saved here
     private Optional<Integer> currentServerId(boolean isUpdate){
         if(isUpdate) {
-            return Optional.of(helper.getSelectedServerServer().getId());
+            return Optional.of(editedServer.getId());
         }
         return savedServerId;
     }
@@ -178,11 +178,11 @@ public class NewServerController   {
     }
 
     private void populateFields(){
-        newServerName.setText(helper.getSelectedServerServer().getName());
-        newServerIpAddress.setText(helper.getSelectedServerServer().getIp());
-        newServerPort.setText(helper.getSelectedServerServer().getPort());
-        newServerSecure.setSelected(helper.getSelectedServerServer().isSecure());
-        Optional<User> user  = USER_DAO.get(helper.getSelectedServerServer().getId());
+        newServerName.setText(editedServer.getName());
+        newServerIpAddress.setText(editedServer.getIp());
+        newServerPort.setText(editedServer.getPort());
+        newServerSecure.setSelected(editedServer.isSecure());
+        Optional<User> user  = USER_DAO.get(editedServer.getId());
         user.ifPresent(value -> {
              newServerNickname.setText(value.getNickname());
              newServerAlternativeNickname.setText(value.getAlt_nickname());
@@ -212,12 +212,18 @@ public class NewServerController   {
     showPasswordState(false);
 
 
-    afterInitialize();
+
     }
 
-    public void afterInitialize() {
-            if(helper.getPopulate()) {
-                populateFields();
-            }
+    /** Called after the FXML is loaded: {@code server} is the server to edit, or null for a new one. */
+    public void setEditedServer(Server server) {
+        this.editedServer = server;
+        if (server != null) {
+            populateFields();
+        }
+    }
+
+    private boolean isEditing() {
+        return editedServer != null;
     }
 }

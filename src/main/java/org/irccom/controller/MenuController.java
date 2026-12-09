@@ -18,9 +18,8 @@ import javafx.stage.WindowEvent;
 import org.irccom.App;
 import org.irccom.controller.custom.ListViewComparator;
 import org.irccom.controller.factory.DialogWindowFactory;
-import org.irccom.helper.GlobalInstances;
 import org.irccom.helper.Theme;
-import org.irccom.irc.Connect;
+import org.irccom.connection.ServerConnection;
 import org.irccom.irc.LoginPolicy;
 import org.irccom.passwords.Passwords;
 import org.irccom.sqlite.AuthMethod;
@@ -39,13 +38,11 @@ public class MenuController {
     public JFXButton editServer;
     public JFXTextField username;
     public JFXTextField alt_nickname;
-    Connect conn = new Connect();
     public JFXButton addNewServerButton;
     public JFXButton connect;
     public JFXTextField nickname;
     public CheckBox useGlobalSettings;
     private boolean isSortedReversed = false;
-    GlobalInstances helper = new GlobalInstances();
 
     private final GenericDao<Server,Integer> SERVER_DAO = new ServerGenericDaoImpl();
     private final GenericDao<User,Integer> USER_DAO = new UserGenericDaoImpl();
@@ -55,38 +52,25 @@ public class MenuController {
     @FXML
     JFXListView<Server> serverList = new JFXListView<>();
 
-    @FXML
-    public void openNewWindow(String fxml, boolean isClose_stage, String title) throws IOException {
-        Stage old_stage = (Stage) connect.getScene().getWindow();
-
-        Scene scene;
-        FXMLLoader fxmlLoader = new
-        FXMLLoader(getClass().getResource("/fxml/"+fxml));
-        Parent root1 = fxmlLoader.load();
+    // Opens the server editor; editedServer is null for a new server
+    private void openServerEditor(Server editedServer, String title) throws IOException {
+        FXMLLoader fxmlLoader = new FXMLLoader(getClass().getResource("/fxml/new_server.fxml"));
+        Parent root = fxmlLoader.load();
+        fxmlLoader.<NewServerController>getController().setEditedServer(editedServer);
         Stage stage = new Stage();
         stage.setTitle(title);
         stage.initModality(Modality.NONE);
-        scene = Theme.apply(new Scene(root1));
-        if(!isClose_stage) {
-            stage.setScene(scene);
-            stage.show();
-            stage.setMaxWidth(380);
-            stage.setMaxHeight(360);
-            stage.setMinWidth(380);
-            stage.setMinHeight(360);
-            stage.getScene().getWindow().addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST, this::closeWindowEvent);
+        stage.setScene(Theme.apply(new Scene(root)));
+        stage.show();
+        stage.setMaxWidth(380);
+        stage.setMaxHeight(360);
+        stage.setMinWidth(380);
+        stage.setMinHeight(360);
+        stage.addEventFilter(WindowEvent.WINDOW_CLOSE_REQUEST, this::closeWindowEvent);
+    }
 
-        }
-        else {
-            old_stage.close();
-
-            stage.setMinWidth(1200);
-            stage.setMinHeight(800);
-
-            stage.setScene(scene);
-            stage.show();
-	        stage.setOnCloseRequest(e -> Platform.exit());
-        }
+    private void closeStartScreen() {
+        ((Stage) connect.getScene().getWindow()).close();
     }
     private void closeWindowEvent(WindowEvent event) {
     obsServerList.clear();
@@ -101,6 +85,13 @@ public class MenuController {
     private void handleConnectButtonAction(ActionEvent event) throws IOException {
         if(!serverList.getSelectionModel().isEmpty()) {
             Server server = serverList.getSelectionModel().getSelectedItem();
+            Optional<ServerConnection> existing = App.connections().find(server.getId());
+            if (existing.isPresent()) {
+                // never connect twice to the same server: show the existing connection
+                App.showMainWindow(existing.get());
+                closeStartScreen();
+                return;
+            }
             Optional<User> savedUser = USER_DAO.get(server.getId());
             User user = savedUser.orElseGet(() -> new User(nickname.getText(), alt_nickname.getText(), username.getText()));
             if (savedUser.isPresent() && useGlobalSettings.isSelected()) {
@@ -132,8 +123,9 @@ public class MenuController {
                     useLogin = false;
                 }
             }
-            conn.connect(server, user, savedUser.isPresent(), useLogin);
-            openNewWindow("main_window.fxml", true, "JFFX");
+            ServerConnection connection = App.connections().connect(server, user, savedUser.isPresent(), useLogin);
+            App.showMainWindow(connection);
+            closeStartScreen();
         }
     }
 
@@ -144,8 +136,7 @@ public class MenuController {
 
     @FXML
     private void handleNewServerButtonAction(ActionEvent event) throws IOException {
-        helper.setPopulate(false);
-        openNewWindow("new_server.fxml",false,"Dodawanie Nowego Servwera");
+        openServerEditor(null, "Dodawanie Nowego Servwera");
     }
     @FXML
     private void handleDeleteServerButtonAction(ActionEvent event) throws IOException {
@@ -156,6 +147,7 @@ public class MenuController {
         Server server = serverList.getSelectionModel().getSelectedItem();
         if(DialogWindowFactory.showConfirmDialog("Potwierdzenie usunięcia","Czy aby napewno usunąć "
                 + server.getName() + "?")){
+            App.connections().disconnect(server.getId(), "Bye");
             // remove the saved user settings (incl. password) together with the server
             USER_DAO.get(server.getId()).ifPresent(USER_DAO::delete);
             SERVER_DAO.delete(server);
@@ -180,9 +172,7 @@ public class MenuController {
     @FXML
     private void handleEditServerButtonAction(ActionEvent event) throws IOException {
         if(!serverList.getSelectionModel().isEmpty()) {
-            helper.setPopulate(true);
-            helper.setServer(serverList.getSelectionModel().getSelectedItem());
-            openNewWindow("new_server.fxml", false, "Edycja Informacji Użytkownika");
+            openServerEditor(serverList.getSelectionModel().getSelectedItem(), "Edycja Informacji Użytkownika");
         }
     }
 
