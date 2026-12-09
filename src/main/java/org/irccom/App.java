@@ -1,31 +1,44 @@
 package org.irccom;
 
 import javafx.application.Application;
+import javafx.application.HostServices;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.irccom.chat.IgnoreList;
+import org.irccom.connection.ConnectionManager;
+import org.irccom.connection.ConversationLog;
+import org.irccom.connection.ServerConnection;
+import org.irccom.controller.MainWindowController;
 import org.irccom.helper.Theme;
 import org.irccom.irc.Connect;
 
 import java.io.IOException;
 
+/**
+ * The JavaFX application. Holds the application-wide objects: the connection manager,
+ * the single chat window and the start screen(s).
+ */
 public class App extends Application {
 
-    private static Scene scene;
+    private static final Logger logger = LogManager.getLogger(App.class);
+
+    private static ConnectionManager connections;
+    private static Stage mainStage;
+    private static MainWindowController mainController;
+    private static HostServices hostServices;
 
     @Override
     public void start(Stage stage) throws IOException {
+        hostServices = getHostServices();
         setUserAgentStylesheet(Application.STYLESHEET_MODENA);
-        scene = Theme.apply(new Scene(loadFXML("/fxml/menu"), 380,475 ));
-        stage.setScene(scene);
+        stage.setScene(Theme.apply(new Scene(loadFXML("/fxml/menu"), 380, 475)));
+        stage.setTitle("IRC Communicator");
         stage.show();
-    }
-
-    public static void setRoot(String fxml) throws IOException {
-        scene.setRoot(loadFXML(fxml));
-
     }
 
     private static Parent loadFXML(String fxml) throws IOException {
@@ -33,16 +46,60 @@ public class App extends Application {
         return fxmlLoader.load();
     }
 
-    /** Closes the application: disconnects from IRC (see {@link #stop()}) and exits JavaFX. */
+    /** All open connections. */
+    public static synchronized ConnectionManager connections() {
+        if (connections == null) {
+            connections = new ConnectionManager(new Connect()::connect, Platform::runLater, ConversationLog.NONE,
+                    serverId -> new IgnoreList());
+        }
+        return connections;
+    }
+
+    public static HostServices hostServices() {
+        return hostServices;
+    }
+
+    /** Shows the chat window (creating it on first use) with the given connection selected. */
+    public static void showMainWindow(ServerConnection focus) throws IOException {
+        if (mainStage == null) {
+            FXMLLoader loader = new FXMLLoader(App.class.getResource("/fxml/main_window.fxml"));
+            Parent root = loader.load();
+            mainController = loader.getController();
+            mainStage = new Stage();
+            mainStage.setTitle("IRC Communicator");
+            mainStage.setMinWidth(1200);
+            mainStage.setMinHeight(800);
+            mainStage.setScene(Theme.apply(new Scene(root)));
+            mainStage.setOnCloseRequest(e -> exit());
+        }
+        mainStage.show();
+        mainStage.toFront();
+        if (focus != null) {
+            mainController.selectConnection(focus);
+        }
+    }
+
+    /** Opens another start screen to connect to a further server. */
+    public static void openStartScreen() throws IOException {
+        Stage stage = new Stage();
+        stage.setTitle("Połącz z serwerem");
+        stage.setScene(Theme.apply(new Scene(loadFXML("/fxml/menu"), 380, 475)));
+        stage.show();
+    }
+
+    /** Closes the application: disconnects every server (see {@link #stop()}) and exits JavaFX. */
     public static void exit() {
         Platform.exit();
     }
 
     @Override
     public void stop() {
-        if (Connect.client != null) {
-            Connect.client.shutdown("Bye");
-            Connect.client = null;
+        try {
+            if (connections != null) {
+                connections.shutdownAll("Bye");
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Error while disconnecting: {}", e.toString());
         }
         // make sure no IRC library thread keeps the JVM alive
         System.exit(0);
@@ -51,5 +108,4 @@ public class App extends Application {
     public static void main(String[] args) {
         launch();
     }
-
 }

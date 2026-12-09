@@ -35,7 +35,7 @@ class UserCommandTest {
         @Override public void openQuery(String nick) { opened.add(nick); }
         @Override public IgnoreList ignoreList() { return ignore; }
 
-        @Override public void join(String c) { calls.add("join " + c); }
+        @Override public void join(String c, String key) { calls.add("join " + c + (key == null ? "" : " key=" + key)); }
         @Override public void part(String c, String reason) { calls.add("part " + c + "|" + reason); }
         @Override public void sendMessage(String t, String text) { calls.add("privmsg " + t + "|" + text); }
         @Override public void sendNotice(String t, String text) { calls.add("notice " + t + "|" + text); }
@@ -87,6 +87,8 @@ class UserCommandTest {
     void join() {
         run("/join java");
         assertEquals("join #java", ctx.lastCall());
+        run("/join #secret hunter2");
+        assertEquals("join #secret key=hunter2", ctx.lastCall());
         run("/join");
         assertTrue(ctx.lastEcho().startsWith("Użycie: /join"));
     }

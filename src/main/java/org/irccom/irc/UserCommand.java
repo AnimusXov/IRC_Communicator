@@ -12,15 +12,16 @@ import java.util.Optional;
  */
 public enum UserCommand {
 
-    JOIN("/join #kanał", "dołącz do kanału") {
+    JOIN("/join #kanał [hasło]", "dołącz do kanału (hasło dla kanałów z +k)") {
         @Override
         void execute(Args args, CommandContext ctx) {
             String channel = args.requireWord(usage());
+            String key = args.atEnd() ? null : args.word();
             args.requireEnd(usage());
             if (!channel.startsWith("#") && !channel.startsWith("&")) {
                 channel = "#" + channel;
             }
-            ctx.irc().join(channel);
+            ctx.irc().join(channel, key);
         }
     },
     PART("/part [#kanał] [powód]", "opuść kanał (domyślnie bieżący)") {

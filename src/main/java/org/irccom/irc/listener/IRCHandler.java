@@ -3,13 +3,16 @@ package org.irccom.irc.listener;
 import net.engio.mbassy.listener.Handler;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.irccom.controller.MainWindowController;
+import org.irccom.connection.ConversationKey;
+import org.irccom.connection.ServerConnection;
 import org.irccom.controller.factory.MessageCompomentFactory;
 import org.irccom.controller.model.PrefixUser;
 import org.irccom.helper.Validator;
 import org.irccom.irc.model.Message;
 import org.kitteh.irc.client.library.element.Channel;
 import org.kitteh.irc.client.library.element.User;
+import org.kitteh.irc.client.library.element.mode.ChannelMode;
+import org.kitteh.irc.client.library.element.mode.ModeStatus;
 import org.kitteh.irc.client.library.event.channel.ChannelCtcpEvent;
 import org.kitteh.irc.client.library.event.channel.ChannelInviteEvent;
 import org.kitteh.irc.client.library.event.channel.ChannelJoinEvent;
@@ -39,8 +42,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Kitteh event handlers (MBassador {@code @Handler}); they translate IRC events into
- * calls on {@link MainWindowController}, which updates the UI on the FX thread.
+ * Kitteh event handlers (MBassador {@code @Handler}) of one connection; they translate
+ * IRC events into changes of that {@link ServerConnection}'s conversations.
  */
 public class IRCHandler {
     private static final Logger logger = LogManager.getLogger(IRCHandler.class);
@@ -49,14 +52,14 @@ public class IRCHandler {
     private static final Set<Integer> HIDDEN_NUMERICS = Set.of(353, 366);
     private static final int RPL_AWAY = 301;
 
-    private final MainWindowController controller;
+    private final ServerConnection connection;
 
-    public IRCHandler(MainWindowController controller) {
-        this.controller = controller;
+    public IRCHandler(ServerConnection connection) {
+        this.connection = connection;
     }
 
-    private String time() {
-        return controller.time();
+    private static String time() {
+        return ServerConnection.now();
     }
 
     private static boolean isSelf(User user) {
@@ -79,7 +82,7 @@ public class IRCHandler {
 
     @Handler
     public void onServerJoin(ClientNegotiationCompleteEvent event) {
-        controller.onConnected(event.getServerInfo().getAddress().orElse(""));
+        connection.connected(event.getServerInfo().getAddress().orElse(""));
     }
 
     // Numeric replies (MOTD, WHOIS, LIST, errors, ...) go to the server tab
@@ -91,24 +94,24 @@ public class IRCHandler {
         }
         if (event.getNumeric() == RPL_AWAY && params.size() >= 3) {
             String nick = params.get(1);
-            controller.queryOrServer(nick, Message.of(Message.Kind.EVENT, null,
+            connection.postToQueryOrServer(nick, Message.of(Message.Kind.EVENT, null,
                     nick + " jest nieobecny: " + params.get(2), time()));
             return;
         }
         // the first parameter is our own nick
         List<String> shown = params.size() > 1 ? params.subList(1, params.size()) : params;
-        controller.serverLine(String.join(" ", shown));
+        connection.serverLine(String.join(" ", shown));
     }
 
     @Handler
     public void onServerNotice(ServerNoticeEvent event) {
-        controller.serverMessage(Message.of(Message.Kind.NOTICE, event.getActor().getName(), event.getMessage(), time()));
+        connection.post(ConversationKey.server(), Message.of(Message.Kind.NOTICE, event.getActor().getName(), event.getMessage(), time()));
     }
 
     // The nick switch itself is done by NickFallbackListener; this only reports it
     @Handler
     public void onNicknameRejected(NickRejectedEvent event) {
-        controller.serverLine("Nick " + event.getAttemptedNick() + " jest niedostępny, używam " + event.getNewNick());
+        connection.serverLine("Nick " + event.getAttemptedNick() + " jest niedostępny, używam " + event.getNewNick());
     }
 
     // ---------------------------------------------------------------- messages
@@ -116,16 +119,16 @@ public class IRCHandler {
     @Handler
     public void onPrivateMessage(PrivateMessageEvent event) {
         String nick = event.getActor().getNick();
-        if (controller.isIgnored(nick)) {
+        if (connection.isIgnored(nick)) {
             return;
         }
-        controller.queryMessage(nick, Message.of(Message.Kind.MESSAGE, nick, event.getMessage(), time()));
+        connection.post(ConversationKey.query(nick), Message.of(Message.Kind.MESSAGE, nick, event.getMessage(), time()));
     }
 
     @Handler
     public void onChannelMessage(ChannelMessageEvent event) {
         User actor = event.getActor();
-        if (controller.isIgnored(actor.getNick())) {
+        if (connection.isIgnored(actor.getNick())) {
             return;
         }
         Message message = Message.of(Message.Kind.MESSAGE, actor.getNick(), event.getMessage(), time());
@@ -142,22 +145,22 @@ public class IRCHandler {
                 logger.warn("Could not load image preview for {}: {}", event.getMessage(), e.toString());
             }
         }
-        controller.channelMessage(event.getChannel().getName(), message);
+        connection.channelMessage(event.getChannel().getName(), message);
     }
 
     // /me in a channel
     @Handler
     public void onChannelCtcp(ChannelCtcpEvent event) {
-        if (isAction(event.getMessage()) && !controller.isIgnored(event.getActor().getNick())) {
-            controller.channelMessage(event.getChannel().getName(),
+        if (isAction(event.getMessage()) && !connection.isIgnored(event.getActor().getNick())) {
+            connection.channelMessage(event.getChannel().getName(),
                     Message.of(Message.Kind.ACTION, event.getActor().getNick(), actionText(event.getMessage()), time()));
         }
     }
 
     @Handler
     public void onChannelNotice(ChannelNoticeEvent event) {
-        if (!controller.isIgnored(event.getActor().getNick())) {
-            controller.channelMessage(event.getChannel().getName(),
+        if (!connection.isIgnored(event.getActor().getNick())) {
+            connection.channelMessage(event.getChannel().getName(),
                     Message.of(Message.Kind.NOTICE, event.getActor().getNick(), event.getMessage(), time()));
         }
     }
@@ -166,8 +169,8 @@ public class IRCHandler {
     @Handler
     public void onPrivateNotice(PrivateNoticeEvent event) {
         String nick = event.getActor().getNick();
-        if (!controller.isIgnored(nick)) {
-            controller.queryOrServer(nick, Message.of(Message.Kind.NOTICE, nick, event.getMessage(), time()));
+        if (!connection.isIgnored(nick)) {
+            connection.postToQueryOrServer(nick, Message.of(Message.Kind.NOTICE, nick, event.getMessage(), time()));
         }
     }
 
@@ -175,7 +178,7 @@ public class IRCHandler {
 
     @Handler
     public void onChannelJoin(RequestedChannelJoinCompleteEvent event) {
-        controller.channelJoined(event.getChannel().getName());
+        connection.channelJoined(event.getChannel().getName());
     }
 
     @Handler
@@ -185,20 +188,20 @@ public class IRCHandler {
         }
         User user = event.getUser();
         String channel = event.getChannel().getName();
-        controller.channelEvent(channel, "→ " + user.getNick() + " (" + user.getUserString() + "@" + user.getHost()
+        connection.channelEvent(channel, "→ " + user.getNick() + " (" + user.getUserString() + "@" + user.getHost()
                 + ") dołączył do " + channel);
-        controller.usersChanged(channel);
+        connection.usersChanged(channel);
     }
 
     @Handler
     public void onUserDepartChannel(ChannelPartEvent event) {
         String channel = event.getChannel().getName();
         if (isSelf(event.getUser())) {
-            controller.channelLeft(channel, "Opuściłeś kanał " + channel + reason(event.getMessage()));
+            connection.channelLeft(channel, "Opuściłeś kanał " + channel + reason(event.getMessage()));
             return;
         }
-        controller.channelEvent(channel, "← " + event.getUser().getNick() + " opuścił " + channel + reason(event.getMessage()));
-        controller.usersChanged(channel);
+        connection.channelEvent(channel, "← " + event.getUser().getNick() + " opuścił " + channel + reason(event.getMessage()));
+        connection.usersChanged(channel);
     }
 
     @Handler
@@ -206,10 +209,10 @@ public class IRCHandler {
         User user = event.getUser();
         String text = "← " + user.getNick() + " rozłączył się" + reason(event.getMessage());
         for (String channel : user.getChannels()) {
-            controller.channelEvent(channel, text);
-            controller.usersChanged(channel);
+            connection.channelEvent(channel, text);
+            connection.usersChanged(channel);
         }
-        controller.queryEvent(user.getNick(), text);
+        connection.postToOpenQuery(user.getNick(), ServerConnection.event(text));
     }
 
     @Handler
@@ -219,11 +222,11 @@ public class IRCHandler {
         String text = target.getNick() + " został wyrzucony z " + channel + " przez " + event.getActor().getName()
                 + reason(event.getMessage());
         if (isSelf(target)) {
-            controller.channelLeft(channel, text);
+            connection.channelLeft(channel, text);
             return;
         }
-        controller.channelEvent(channel, text);
-        controller.usersChanged(channel);
+        connection.channelEvent(channel, text);
+        connection.usersChanged(channel);
     }
 
     @Handler
@@ -231,29 +234,40 @@ public class IRCHandler {
         String oldNick = event.getOldUser().getNick();
         String newNick = event.getNewUser().getNick();
         for (String channel : event.getNewUser().getChannels()) {
-            controller.channelEvent(channel, oldNick + " jest teraz znany jako " + newNick);
+            connection.channelEvent(channel, oldNick + " jest teraz znany jako " + newNick);
+            connection.usersChanged(channel);
         }
         if (isSelf(event.getNewUser())) {
-            controller.serverLine("Twój nick to teraz " + newNick);
+            connection.serverLine("Twój nick to teraz " + newNick);
         }
-        controller.nickChanged(oldNick, newNick);
+        connection.nickChanged(oldNick, newNick);
     }
 
     @Handler
     public void onChannelMode(ChannelModeEvent event) {
         String channel = event.getChannel().getName();
-        controller.channelEvent(channel, event.getActor().getName() + " ustawia tryb " + event.getStatusList().getAsString());
-        controller.usersChanged(channel);
+        connection.channelEvent(channel, event.getActor().getName() + " ustawia tryb " + event.getStatusList().getAsString());
+        // remember the channel key so the channel can be re-joined after a reconnect
+        for (ModeStatus<ChannelMode> status : event.getStatusList().getAll()) {
+            if (status.getMode().getChar() == 'k') {
+                if (status.getAction() == ModeStatus.Action.ADD) {
+                    status.getParameter().ifPresent(key -> connection.channelKeys().remember(channel, key));
+                } else {
+                    connection.channelKeys().forget(channel);
+                }
+            }
+        }
+        connection.usersChanged(channel);
     }
 
     @Handler
     public void onChannelTopicUpdated(ChannelTopicEvent event) {
         Channel channel = event.getChannel();
         String topic = event.getNewTopic().getValue().orElse("");
-        controller.topicChanged(channel.getName(), topic);
+        connection.topicChanged(channel.getName(), topic);
         if (event.isNew()) {
             String setter = event.getNewTopic().getSetter().map(actor -> actor.getName()).orElse("?");
-            controller.channelEvent(channel.getName(), setter + " zmienił temat na: " + topic);
+            connection.channelEvent(channel.getName(), setter + " zmienił temat na: " + topic);
         }
     }
 
@@ -261,7 +275,7 @@ public class IRCHandler {
     public void onUserInviteToChannel(ChannelInviteEvent event) {
         if (event.getTarget().equalsIgnoreCase(event.getClient().getNick())) {
             String channel = event.getChannel().getName();
-            controller.serverLine(event.getActor().getName() + " zaprasza cię na kanał " + channel
+            connection.serverLine(event.getActor().getName() + " zaprasza cię na kanał " + channel
                     + ". Wpisz /join " + channel + ", aby dołączyć.");
         }
     }
@@ -270,7 +284,7 @@ public class IRCHandler {
     @Handler
     public void onModeInfoList(ChannelModeInfoListEvent event) {
         if (event.getMode().getChar() == 'b') {
-            controller.showBanList(event.getChannel(), event.getModeInfo());
+            connection.banListReceived(event.getChannel().getName(), event.getModeInfo());
         }
     }
 
@@ -280,8 +294,8 @@ public class IRCHandler {
     public void onCTCPQuery(PrivateCtcpQueryEvent event) {
         String nick = event.getActor().getNick();
         if (isAction(event.getMessage())) {
-            if (!controller.isIgnored(nick)) {
-                controller.queryMessage(nick, Message.of(Message.Kind.ACTION, nick, actionText(event.getMessage()), time()));
+            if (!connection.isIgnored(nick)) {
+                connection.post(ConversationKey.query(nick), Message.of(Message.Kind.ACTION, nick, actionText(event.getMessage()), time()));
             }
             return;
         }

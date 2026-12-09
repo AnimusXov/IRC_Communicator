@@ -58,7 +58,7 @@ public void createJFXDialog( StackPane root, Node blurredNode, List<JFXButton> c
 					// an empty name used to fall through to the topic branch
 					String channel = textField.getText().trim();
 					if ( !channel.isEmpty() && channel.chars().noneMatch(Character::isWhitespace) ) {
-						mainWindowController.getClient().addChannel(channel);
+						mainWindowController.joinChannel(channel);
 					}
 					break;
 				case 2:
@@ -155,7 +155,7 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 			dialog2.show();
 			dialog.close();
 			String registerCommand = "REGISTER " + password.getText() + " " + email.getText().trim();
-			Platform.runLater(() -> mainWindowController.getClient().sendMessage("NickServ", registerCommand));
+			Platform.runLater(() -> mainWindowController.sendQuietly("NickServ", registerCommand));
 		});
 	});
 	controls2.forEach(controlButton -> {
@@ -178,7 +178,7 @@ public void createJFXRegisterDialog( StackPane root, Node blurredNode, List<JFXB
 		blurredNode.setEffect(null);
 		String code = accountCodeConfirmation.getText().trim();
 		if ( !code.isEmpty() && !containsWhitespace(code) ) {
-			Platform.runLater(() -> mainWindowController.getClient().sendMessage("NickServ", "CONFIRM " + code));
+			Platform.runLater(() -> mainWindowController.sendQuietly("NickServ", "CONFIRM " + code));
 		}
 	});
 	

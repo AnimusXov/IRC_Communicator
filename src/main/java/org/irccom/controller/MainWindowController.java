@@ -22,7 +22,6 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseButton;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 import javafx.scene.text.Text;
@@ -31,11 +30,13 @@ import javafx.util.Duration;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.irccom.App;
-import org.irccom.chat.Highlight;
 import org.irccom.chat.IgnoreList;
 import org.irccom.chat.InputHistory;
 import org.irccom.chat.NickCompleter;
-import org.irccom.chat.UnreadTracker;
+import org.irccom.connection.ConnectionManager;
+import org.irccom.connection.ConnectionView;
+import org.irccom.connection.ConversationKey;
+import org.irccom.connection.ServerConnection;
 import org.irccom.controller.custom.MessageCell;
 import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.controller.factory.JFXDialogFactory;
@@ -46,13 +47,8 @@ import org.irccom.controller.preset.Config;
 import org.irccom.helper.Validator;
 import org.irccom.irc.ChannelModes;
 import org.irccom.irc.CommandContext;
-import org.irccom.irc.Connect;
 import org.irccom.irc.IrcActions;
-import org.irccom.irc.KittehIrcActions;
-import org.irccom.irc.ReconnectPolicy;
 import org.irccom.irc.UserCommand;
-import org.irccom.irc.listener.ConnectionListener;
-import org.irccom.irc.listener.IRCHandler;
 import org.irccom.irc.model.Message;
 import org.kitteh.irc.client.library.Client;
 import org.kitteh.irc.client.library.element.Channel;
@@ -61,6 +57,7 @@ import org.kitteh.irc.client.library.element.mode.ModeInfo;
 import org.kitteh.irc.client.library.element.mode.ModeStatus;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -68,25 +65,28 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Chat window. Holds one message buffer per channel and per private conversation
- * (keyed by lower-case name), shows the selected one, and implements
- * {@link CommandContext} for slash commands.
+ * The chat window. One tab per server connection at the top; the list on the left shows
+ * the selected connection's server tab, channels and private conversations. Commands,
+ * menus and the input field act on the selected connection and conversation.
  * <p>
- * Methods called from IRC event threads ({@code channelMessage}, {@code serverLine}, ...)
- * hand the work to the FX thread; all buffers are only touched on the FX thread.
+ * The message buffers live in {@link ServerConnection}; this class only decides what is
+ * on screen ({@link ConnectionView}) and implements {@link CommandContext}. All methods
+ * run on the FX thread.
  */
-public class MainWindowController implements CommandContext {
+public class MainWindowController implements CommandContext, ConnectionView, ConnectionManager.Listener {
 
     private static final Logger logger = LogManager.getLogger(MainWindowController.class);
-    private static final int BUFFER_LIMIT = 2000;
+
+    /** Used when no server is selected: every action reports that there is no connection. */
+    private static final IrcActions NOT_CONNECTED = (IrcActions) Proxy.newProxyInstance(
+            IrcActions.class.getClassLoader(), new Class<?>[]{IrcActions.class}, (proxy, method, args) -> {
+                throw new IllegalArgumentException("Brak połączenia z serwerem");
+            });
 
     private final JFXDialogFactory dialogFactory = new JFXDialogFactory(this);
 
@@ -105,113 +105,236 @@ public class MainWindowController implements CommandContext {
     @FXML
     public JFXListView<Message> messageJFXListView;
     @FXML
-    public ListView<String> channelsList;
+    public ListView<ConversationKey> channelsList;
     @FXML
     public JFXListView<PrefixUser> userList;
     @FXML
     public TextField typeField;
 
-    private final Tab serverTab = new Tab();
-    private final Tab channelTab = new Tab();
+    private final ObservableList<Message> localMessages = FXCollections.observableArrayList();
+    private final ObservableList<ConversationKey> noConversations = FXCollections.observableArrayList();
+    private final Map<ServerConnection, Tab> tabs = new HashMap<>();
+    private final Map<ServerConnection, ConversationKey> lastViewed = new HashMap<>();
+    private ServerConnection current;
+    private ConversationKey currentKey = ConversationKey.server();
+    private boolean switching;
 
-    private final ObservableList<Message> serverMessages = FXCollections.observableArrayList();
-    private final ObservableList<Message> emptyMessages = FXCollections.observableArrayList();
-    private final ObservableList<String> channelObsList = FXCollections.observableArrayList();
-    private final Map<String, ObservableList<Message>> channelBuffers = new HashMap<>();
-    private final Map<String, ObservableList<Message>> queryBuffers = new HashMap<>();
-    private final Map<String, Tab> queryTabs = new HashMap<>();
-    private final Set<String> joinedNames = ConcurrentHashMap.newKeySet();
-    /** Display name of the channel shown in the "Kanał" tab, or null. */
-    private String currentChannelName;
-
-    private final UnreadTracker unread = new UnreadTracker();
-    private final IgnoreList ignoreList = new IgnoreList();
+    private final IgnoreList noIgnores = new IgnoreList();
     private final InputHistory history = new InputHistory();
     private final NickCompleter completer = new NickCompleter();
-    private final ReconnectPolicy reconnectPolicy = new ReconnectPolicy();
-    private final IrcActions irc = new KittehIrcActions(() -> Connect.client, reconnectPolicy);
-    // channels whose ban list was requested from the menu
-    private final Set<String> pendingBanLists = ConcurrentHashMap.newKeySet();
-
     private final Config config = new Config();
-    private final DateTimeFormatter formatter = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     @FXML
     public void initialize() {
         config.init();
-        setupDefaultTabs();
+        upperTabPane.setTabMinHeight(45);
+        upperTabPane.setTabMaxHeight(45);
         messageJFXListView.setCellFactory(view -> new MessageCell());
-        messageJFXListView.setItems(serverMessages);
+        messageJFXListView.setItems(localMessages);
         setupUserList();
-        setupChannelList();
+        setupConversationList();
         setupInputField();
         beginClock();
-        upperTabPane.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> showTab(newTab));
-        Client client = client();
-        if (client != null) {
-            client.getEventManager().registerEventListener(new IRCHandler(this));
-            client.getEventManager().registerEventListener(new ConnectionListener(this, reconnectPolicy));
-        }
+        upperTabPane.getSelectionModel().selectedItemProperty().addListener((obs, oldTab, newTab) -> {
+            if (newTab != null) {
+                showConnection((ServerConnection) newTab.getUserData());
+            }
+        });
+        ConnectionManager manager = App.connections();
+        manager.addListener(this);
+        manager.all().forEach(this::addConnectionTab);
         typeField.requestFocus();
     }
 
-    private Client client() {
-        return Connect.client;
+    // ------------------------------------------------------------------ connections (tabs)
+
+    @Override
+    public void connectionAdded(ServerConnection connection) {
+        Platform.runLater(() -> addConnectionTab(connection));
     }
 
-    public Client getClient() {
-        return client();
+    @Override
+    public void connectionRemoved(ServerConnection connection) {
+        Platform.runLater(() -> {
+            connection.setView(null);
+            Tab tab = tabs.remove(connection);
+            lastViewed.remove(connection);
+            if (tab != null) {
+                upperTabPane.getTabs().remove(tab);
+            }
+            if (connection == current && upperTabPane.getTabs().isEmpty()) {
+                current = null;
+                channelsList.setItems(noConversations);
+                messageJFXListView.setItems(localMessages);
+                serverNameLabel.setText("");
+                motdLabel.setText("");
+                channelNameLabel.setText("");
+                usersTableLabel.setText("");
+                userList.setVisible(false);
+            }
+        });
     }
 
-    public String time() {
-        return LocalDateTime.now().format(formatter);
+    private void addConnectionTab(ServerConnection connection) {
+        if (tabs.containsKey(connection)) {
+            return;
+        }
+        connection.setView(this);
+        Tab tab = new Tab(connection.getServer().getName());
+        tab.setUserData(connection);
+        tab.setOnCloseRequest(event -> {
+            event.consume(); // the tab is removed by connectionRemoved
+            confirmDisconnect(connection);
+        });
+        tabs.put(connection, tab);
+        upperTabPane.getTabs().add(tab);
+        upperTabPane.getSelectionModel().select(tab);
     }
 
-    private static String key(String name) {
-        return name == null ? "" : name.toLowerCase(Locale.ROOT);
+    /** Selects a connection's tab (used by the start screen). */
+    public void selectConnection(ServerConnection connection) {
+        addConnectionTab(connection);
+        upperTabPane.getSelectionModel().select(tabs.get(connection));
     }
 
-    // ------------------------------------------------------------------ tabs
-
-    private void setupDefaultTabs() {
-        upperTabPane.setTabMinHeight(45);
-        upperTabPane.setTabMaxHeight(45);
-        serverTab.setText("Serwer");
-        channelTab.setText("Kanał");
-        serverTab.setClosable(false);
-        channelTab.setClosable(false);
-        upperTabPane.getTabs().addAll(serverTab, channelTab);
+    private void showConnection(ServerConnection connection) {
+        if (connection == null) {
+            return;
+        }
+        current = connection;
+        switching = true;
+        channelsList.setItems(connection.conversations());
+        switching = false;
+        serverNameLabel.setText(connection.getServer().getName());
+        show(lastViewed.getOrDefault(connection, ConversationKey.server()));
     }
 
-    private void showTab(Tab tab) {
+    private void confirmDisconnect(ServerConnection connection) {
+        if (DialogWindowFactory.showConfirmDialog("Rozłączanie",
+                "Rozłączyć z serwerem " + connection.getServer().getName() + " i zamknąć jego kanały i rozmowy?")) {
+            App.connections().disconnect(connection.getId(), "Bye");
+        }
+    }
+
+    /** Server tab badge: unread count over all conversations of the connection. */
+    private void updateTabBadge(ServerConnection connection) {
+        Tab tab = tabs.get(connection);
         if (tab == null) {
             return;
         }
-        completer.reset();
-        if (tab == serverTab) {
-            messageJFXListView.setItems(serverMessages);
-            channelNameLabel.setText("");
-            usersTableLabel.setText("");
-            userList.setVisible(false);
-        } else if (tab == channelTab) {
-            ObservableList<Message> buffer = currentChannelName == null ? null : channelBuffers.get(key(currentChannelName));
-            messageJFXListView.setItems(buffer == null ? emptyMessages : buffer);
-            userList.setVisible(buffer != null);
-            if (buffer != null) {
-                channelNameLabel.setText(currentChannelName);
-                markRead(currentChannelName);
-                refreshUserList();
-            }
-        } else {
-            String nick = (String) tab.getUserData();
-            ObservableList<Message> buffer = queryBuffers.get(key(nick));
-            messageJFXListView.setItems(buffer == null ? emptyMessages : buffer);
-            channelNameLabel.setText("");
-            usersTableLabel.setText("");
-            userList.setVisible(false);
-            unread.clear(nick);
-            updateBadge(tab, nick);
+        int count = connection.totalUnread();
+        if (count == 0) {
+            tab.setGraphic(null);
+            return;
         }
+        Label badge = new Label(String.valueOf(count));
+        badge.setStyle("-fx-background-color: " + (connection.anyMention() ? "#d32f2f" : "#ff9800")
+                + "; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 0 5 0 5; -fx-background-radius: 8;");
+        tab.setGraphic(badge);
+    }
+
+    // ------------------------------------------------------------------ conversations
+
+    private void setupConversationList() {
+        channelsList.setItems(noConversations);
+        channelsList.setCellFactory(view -> new ListCell<ConversationKey>() {
+            private final ContextMenu menu = new ContextMenu();
+            private final MenuItem action = new MenuItem();
+
+            {
+                action.setOnAction(event -> conversationAction(getItem()));
+                menu.getItems().add(action);
+            }
+
+            @Override
+            protected void updateItem(ConversationKey item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null || current == null) {
+                    setText(null);
+                    setStyle("");
+                    setContextMenu(null);
+                    return;
+                }
+                int count = current.unread().unread(item.id());
+                String prefix = item.isQuery() ? "@ " : "";
+                setText(prefix + item + (count == 0 ? "" : " (" + count + ")"));
+                if (current.unread().mentioned(item.id())) {
+                    setStyle("-fx-text-fill: #d32f2f; -fx-font-weight: bold;");
+                } else if (count > 0 || item.getKind() == ConversationKey.Kind.SERVER) {
+                    setStyle("-fx-font-weight: bold;");
+                } else {
+                    setStyle("");
+                }
+                switch (item.getKind()) {
+                    case CHANNEL:
+                        action.setText("Odłącz \"" + item + "\"");
+                        break;
+                    case QUERY:
+                        action.setText("Zamknij rozmowę");
+                        break;
+                    default:
+                        action.setText("Rozłącz z serwerem");
+                        break;
+                }
+                setContextMenu(menu);
+            }
+        });
+        channelsList.getSelectionModel().selectedItemProperty().addListener((obs, oldKey, newKey) -> {
+            if (!switching && newKey != null && !newKey.equals(currentKey)) {
+                show(newKey);
+            }
+        });
+    }
+
+    private void conversationAction(ConversationKey key) {
+        if (key == null || current == null) {
+            return;
+        }
+        switch (key.getKind()) {
+            case CHANNEL:
+                runSafely(() -> current.actions().part(key.getName(), ""));
+                break;
+            case QUERY:
+                current.close(key);
+                break;
+            default:
+                confirmDisconnect(current);
+                break;
+        }
+    }
+
+    /** Puts a conversation of the selected connection on screen. */
+    private void show(ConversationKey key) {
+        completer.reset();
+        if (current == null) {
+            messageJFXListView.setItems(localMessages);
+            return;
+        }
+        ObservableList<Message> buffer = current.buffer(key);
+        if (buffer == null) {
+            key = ConversationKey.server();
+            buffer = current.buffer(key);
+        }
+        currentKey = key;
+        lastViewed.put(current, key);
+        switching = true;
+        channelsList.getSelectionModel().select(key);
+        switching = false;
+        messageJFXListView.setItems(buffer);
+        if (key.isChannel()) {
+            channelNameLabel.setText(key.getName());
+            motdLabel.setText(topic(key.getName()).orElse(""));
+            userList.setVisible(true);
+            refreshUserList();
+        } else {
+            channelNameLabel.setText(key.isQuery() ? key.getName() : "");
+            motdLabel.setText("");
+            usersTableLabel.setText("");
+            userList.setVisible(false);
+        }
+        current.markRead(key);
+        channelsList.refresh();
+        updateTabBadge(current);
         scrollToEnd();
     }
 
@@ -222,184 +345,77 @@ public class MainWindowController implements CommandContext {
         }
     }
 
-    private boolean isDisplayedChannel(String channel) {
-        return upperTabPane.getSelectionModel().getSelectedItem() == channelTab
-                && currentChannelName != null && key(currentChannelName).equals(key(channel));
+    // ------------------------------------------------------------------ ConnectionView
+
+    @Override
+    public boolean isDisplayed(ServerConnection connection, ConversationKey key) {
+        return connection == current && key.equals(currentKey);
     }
 
-    private boolean isDisplayedQuery(String nick) {
-        Tab selected = upperTabPane.getSelectionModel().getSelectedItem();
-        return selected != null && selected.getUserData() != null && key((String) selected.getUserData()).equals(key(nick));
-    }
-
-    private void markRead(String channel) {
-        unread.clear(channel);
-        channelsList.refresh();
-        updateBadge(channelTab, channel);
-    }
-
-    /** Shows "(n)" next to a tab title; red for mentions. */
-    private void updateBadge(Tab tab, String conversation) {
-        int count = unread.unread(conversation);
-        if (count == 0) {
-            tab.setGraphic(null);
-            return;
-        }
-        Label badge = new Label(String.valueOf(count));
-        badge.setStyle("-fx-background-color: " + (unread.mentioned(conversation) ? "#d32f2f" : "#ff9800")
-                + "; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 0 5 0 5; -fx-background-radius: 8;");
-        tab.setGraphic(badge);
-    }
-
-    // ------------------------------------------------------------------ buffers
-
-    private static boolean countsAsUnread(Message message) {
-        return message.getKind() != Message.Kind.EVENT;
-    }
-
-    private void append(ObservableList<Message> buffer, Message message) {
-        buffer.add(message);
-        if (buffer.size() > BUFFER_LIMIT) {
-            buffer.remove(0, buffer.size() - BUFFER_LIMIT);
-        }
-        if (messageJFXListView.getItems() == buffer) {
+    @Override
+    public void messageAdded(ServerConnection connection, ConversationKey key, Message message) {
+        if (isDisplayed(connection, key)) {
             scrollToEnd();
         }
     }
 
-    private void addToChannel(String channel, Message message) {
-        ObservableList<Message> buffer = channelBuffers.get(key(channel));
-        if (buffer == null) {
-            return;
-        }
-        append(buffer, message);
-        if (!isDisplayedChannel(channel) && countsAsUnread(message)) {
-            unread.add(channel, message.isHighlight());
+    @Override
+    public void conversationsChanged(ServerConnection connection) {
+        updateTabBadge(connection);
+        if (connection == current) {
+            if (!connection.conversations().contains(currentKey)) {
+                show(ConversationKey.server()); // the shown channel was left or the conversation closed
+            }
             channelsList.refresh();
-            if (currentChannelName != null && key(currentChannelName).equals(key(channel))) {
-                updateBadge(channelTab, channel);
-            }
         }
     }
 
-    private void addToServer(Message message) {
-        append(serverMessages, message);
-    }
-
-    /** Adds to a private conversation; with {@code open} false only if its tab already exists. */
-    private boolean addToQuery(String nick, Message message, boolean open) {
-        if (!queryBuffers.containsKey(key(nick))) {
-            if (!open) {
-                return false;
-            }
-            ensureQuery(nick, false);
-        }
-        Tab tab = queryTabs.get(key(nick));
-        if (!upperTabPane.getTabs().contains(tab)) {
-            upperTabPane.getTabs().add(tab);
-        }
-        append(queryBuffers.get(key(nick)), message);
-        if (!isDisplayedQuery(nick) && countsAsUnread(message)) {
-            unread.add(nick, true); // private messages always count as mentions
-            updateBadge(tab, nick);
-        }
-        return true;
-    }
-
-    private void ensureQuery(String nick, boolean select) {
-        Tab tab = queryTabs.get(key(nick));
-        if (tab == null) {
-            tab = new Tab(nick);
-            tab.setUserData(nick);
-            queryTabs.put(key(nick), tab);
-            queryBuffers.put(key(nick), FXCollections.observableArrayList());
-        }
-        if (!upperTabPane.getTabs().contains(tab)) {
-            upperTabPane.getTabs().add(tab);
-        }
-        if (select) {
-            upperTabPane.getSelectionModel().select(tab);
+    @Override
+    public void usersChanged(ServerConnection connection, String channel) {
+        if (connection == current && currentKey.equals(ConversationKey.channel(channel))) {
+            refreshUserList();
         }
     }
 
-    /** The buffer of the selected tab (server buffer when nothing else is shown). */
-    private ObservableList<Message> activeBuffer() {
-        ObservableList<Message> items = messageJFXListView.getItems();
-        return items == null || items == emptyMessages ? serverMessages : items;
-    }
-
-    private Message event(String text) {
-        return Message.of(Message.Kind.EVENT, null, text, time());
-    }
-
-    // ------------------------------------------------------------------ channel list
-
-    private void setupChannelList() {
-        channelsList.setItems(channelObsList);
-        channelsList.setCellFactory(view -> new ListCell<String>() {
-            private final ContextMenu menu = new ContextMenu();
-            private final MenuItem leave = new MenuItem();
-
-            {
-                leave.setOnAction(event -> {
-                    if (getItem() != null) {
-                        runSafely(() -> irc.part(getItem(), ""));
-                    }
-                });
-                menu.getItems().add(leave);
-            }
-
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setStyle("");
-                    setContextMenu(null);
-                    return;
-                }
-                setText(item + unread.badge(item));
-                if (unread.mentioned(item)) {
-                    setStyle("-fx-text-fill: #d32f2f; -fx-font-weight: bold;");
-                } else if (unread.unread(item) > 0) {
-                    setStyle("-fx-font-weight: bold;");
-                } else {
-                    setStyle("");
-                }
-                leave.setText("Odłącz \"" + item + "\"");
-                setContextMenu(menu);
-            }
-        });
-        channelsList.setOnMouseClicked(event -> {
-            if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2) {
-                String selected = channelsList.getSelectionModel().getSelectedItem();
-                if (selected != null && channelBuffers.containsKey(key(selected))) {
-                    selectChannel(selected);
-                }
-            }
-        });
-    }
-
-    private void selectChannel(String name) {
-        currentChannelName = name;
-        motdLabel.setText(topic(name).orElse(""));
-        if (upperTabPane.getSelectionModel().getSelectedItem() == channelTab) {
-            showTab(channelTab);
-        } else {
-            upperTabPane.getSelectionModel().select(channelTab);
+    @Override
+    public void topicChanged(ServerConnection connection, String channel, String topic) {
+        if (connection == current && currentKey.equals(ConversationKey.channel(channel))) {
+            motdLabel.setText(topic);
         }
     }
 
-    /** Fresh state of the channel shown in the "Kanał" tab. */
+    @Override
+    public void serverNameChanged(ServerConnection connection, String name) {
+        if (connection == current) {
+            serverNameLabel.setText(connection.getServer().getName());
+        }
+    }
+
+    @Override
+    public void showBanList(ServerConnection connection, String channel, List<ModeInfo> bans) {
+        dialogFactory.createBanListDialog(stackRootPane, borderPane, channel, bans);
+    }
+
+    @Override
+    public void focus(ServerConnection connection, ConversationKey key) {
+        if (connection == current && currentKey.getKind() == ConversationKey.Kind.SERVER) {
+            show(key);
+        }
+    }
+
+    // ------------------------------------------------------------------ channel state / user list
+
+    /** Fresh state of the channel on screen, if a channel is shown. */
     public Optional<Channel> channelState() {
-        Client client = client();
-        if (client == null || currentChannelName == null) {
+        if (current == null || !currentKey.isChannel()) {
             return Optional.empty();
         }
-        return client.getChannel(currentChannelName);
+        return current.channel(currentKey.getName());
     }
 
-    // ------------------------------------------------------------------ user list
+    public Client getClient() {
+        return current == null ? null : current.getClient();
+    }
 
     private static char prefixOf(Channel channel, User user) {
         return channel.getUserModes(user)
@@ -453,26 +469,21 @@ public class MainWindowController implements CommandContext {
                     return;
                 }
                 User user = cell.getItem().getUser();
-                privateMessage.setOnAction(event -> ensureQuery(user.getNick(), true));
-                whoIs.setOnAction(event -> runSafely(() -> irc.whois(user.getNick())));
+                privateMessage.setOnAction(event -> openQuery(user.getNick()));
+                whoIs.setOnAction(event -> runSafely(() -> irc().whois(user.getNick())));
                 kick.setOnAction(event -> channelState().ifPresent(channel ->
-                        runSafely(() -> irc.kick(channel.getName(), user.getNick(), ""))));
-                ban.setOnAction(event -> banAndKick(user));
+                        runSafely(() -> irc().kick(channel.getName(), user.getNick(), ""))));
+                ban.setOnAction(event -> channelState().ifPresent(channel -> runSafely(() -> {
+                    irc().ban(channel.getName(), user.getNick());
+                    irc().kick(channel.getName(), user.getNick(), "");
+                })));
                 op.setOnAction(event -> channelState().ifPresent(channel ->
-                        client().getServerInfo().getChannelUserMode('o').ifPresent(mode ->
+                        getClient().getServerInfo().getChannelUserMode('o').ifPresent(mode ->
                                 channel.commands().mode().add(ModeStatus.Action.ADD, mode, user).execute())));
                 menu.show(cell, e.getScreenX(), e.getScreenY());
             });
             return cell;
         });
-    }
-
-    // Bans nick!*@host (nick!*@* if the host is unknown) and kicks the user
-    private void banAndKick(User user) {
-        channelState().ifPresent(channel -> runSafely(() -> {
-            irc.ban(channel.getName(), user.getNick());
-            irc.kick(channel.getName(), user.getNick(), "");
-        }));
     }
 
     // ------------------------------------------------------------------ input
@@ -512,13 +523,10 @@ public class MainWindowController implements CommandContext {
 
     private List<String> completionCandidates() {
         List<String> nicks = new ArrayList<>();
-        if (channelState().isPresent() && upperTabPane.getSelectionModel().getSelectedItem() == channelTab) {
-            nicks.addAll(channelState().get().getNicknames());
-        }
+        channelState().ifPresent(channel -> nicks.addAll(channel.getNicknames()));
         currentQuery().ifPresent(nicks::add);
-        Client client = client();
-        if (client != null) {
-            nicks.remove(client.getNick());
+        if (current != null) {
+            nicks.remove(current.ownNick());
         }
         return nicks;
     }
@@ -543,7 +551,7 @@ public class MainWindowController implements CommandContext {
             echo("Wybierz kanał lub prywatną rozmowę, aby wysłać wiadomość (albo użyj /msg)");
             return;
         }
-        if (runSafely(() -> irc.sendMessage(target.get(), text))) {
+        if (runSafely(() -> irc().sendMessage(target.get(), text))) {
             echoMessage(target.get(), text);
         }
     }
@@ -559,75 +567,94 @@ public class MainWindowController implements CommandContext {
         }
     }
 
+    /** Joins a channel on the selected connection (add-channel dialog). */
+    public void joinChannel(String channel) {
+        runSafely(() -> irc().join(channel, null));
+    }
+
+    /** Sends a message without showing or logging it (NickServ registration dialog). */
+    public void sendQuietly(String target, String text) {
+        runSafely(() -> irc().sendMessage(target, text));
+    }
+
     // ------------------------------------------------------------------ CommandContext
 
     @Override
     public IrcActions irc() {
-        return irc;
+        return current == null ? NOT_CONNECTED : current.actions();
     }
 
     @Override
     public Optional<String> currentChannel() {
-        return upperTabPane.getSelectionModel().getSelectedItem() == channelTab
-                ? Optional.ofNullable(currentChannelName) : Optional.empty();
+        return current != null && currentKey.isChannel() ? Optional.of(currentKey.getName()) : Optional.empty();
     }
 
     @Override
     public Optional<String> currentQuery() {
-        Tab selected = upperTabPane.getSelectionModel().getSelectedItem();
-        return selected == null || selected.getUserData() == null ? Optional.empty() : Optional.of((String) selected.getUserData());
+        return current != null && currentKey.isQuery() ? Optional.of(currentKey.getName()) : Optional.empty();
     }
 
     @Override
     public String ownNick() {
-        Client client = client();
-        return client == null ? "" : client.getNick();
+        return current == null ? "" : current.ownNick();
     }
 
     @Override
     public Optional<String> topic(String channel) {
-        Client client = client();
-        return client == null ? Optional.empty() : client.getChannel(channel).flatMap(c -> c.getTopic().getValue());
+        return current == null ? Optional.empty() : current.channel(channel).flatMap(c -> c.getTopic().getValue());
     }
 
     @Override
     public void echo(String text) {
-        append(activeBuffer(), event(text));
+        if (current == null) {
+            localMessages.add(ServerConnection.event(text));
+            return;
+        }
+        current.addNow(currentKey, ServerConnection.event(text));
     }
 
     @Override
     public void echoMessage(String target, String text) {
+        if (current == null) {
+            return;
+        }
         Message message = ownMessage(Message.Kind.MESSAGE, target, text);
-        if (channelBuffers.containsKey(key(target))) {
-            addToChannel(target, message);
-        } else if (!addToQuery(target, message, false)) {
-            echo("-> " + target + ": " + text);
+        ConversationKey channel = ConversationKey.channel(target);
+        ConversationKey query = ConversationKey.query(target);
+        if (current.buffer(channel) != null) {
+            current.addNow(channel, message);
+        } else if (current.buffer(query) != null) {
+            current.addNow(query, message);
+        } else {
+            echo("-> " + target + ": " + message.getMessage());
         }
     }
 
     @Override
     public void echoAction(String target, String text) {
-        Message message = ownMessage(Message.Kind.ACTION, target, text);
-        if (channelBuffers.containsKey(key(target))) {
-            addToChannel(target, message);
-        } else {
-            addToQuery(target, message, true);
+        if (current == null) {
+            return;
         }
+        Message message = ownMessage(Message.Kind.ACTION, target, text);
+        ConversationKey channel = ConversationKey.channel(target);
+        current.addNow(current.buffer(channel) != null ? channel : ConversationKey.query(target), message);
     }
 
     @Override
     public void openQuery(String nick) {
-        ensureQuery(nick, true);
+        if (current != null) {
+            show(current.openQuery(nick));
+        }
     }
 
     @Override
     public IgnoreList ignoreList() {
-        return ignoreList;
+        return current == null ? noIgnores : current.ignoreList();
     }
 
     private Message ownMessage(Message.Kind kind, String target, String text) {
-        Message message = Message.of(kind, ownNick(), text, time());
-        Client client = client();
+        Message message = Message.of(kind, ownNick(), text, ServerConnection.now());
+        Client client = getClient();
         if (client != null) {
             Optional<Channel> channel = client.getChannel(target);
             client.getUser().ifPresent(self ->
@@ -642,139 +669,6 @@ public class MainWindowController implements CommandContext {
             }
         }
         return message;
-    }
-
-    // ------------------------------------------------------------------ called from IRC threads
-
-    public void serverLine(String text) {
-        Platform.runLater(() -> addToServer(event(text)));
-    }
-
-    public void serverMessage(Message message) {
-        Platform.runLater(() -> addToServer(message));
-    }
-
-    public void onConnected(String serverName) {
-        Platform.runLater(() -> serverNameLabel.setText(serverName));
-    }
-
-    /** The client finished joining a channel (also after a reconnect). */
-    public void channelJoined(String channel) {
-        Platform.runLater(() -> {
-            if (!channelBuffers.containsKey(key(channel))) {
-                channelBuffers.put(key(channel), FXCollections.observableArrayList());
-                channelObsList.add(channel);
-            }
-            joinedNames.add(channel);
-            addToChannel(channel, event("Dołączyłeś do kanału " + channel));
-            if (currentChannelName == null) {
-                selectChannel(channel);
-            } else if (key(currentChannelName).equals(key(channel))) {
-                refreshUserList();
-                motdLabel.setText(topic(channel).orElse(""));
-            }
-        });
-    }
-
-    /** The client left a channel (part or kick). */
-    public void channelLeft(String channel, String text) {
-        Platform.runLater(() -> {
-            addToServer(event(text));
-            channelBuffers.remove(key(channel));
-            channelObsList.removeIf(name -> key(name).equals(key(channel)));
-            joinedNames.removeIf(name -> key(name).equals(key(channel)));
-            unread.clear(channel);
-            if (currentChannelName != null && key(currentChannelName).equals(key(channel))) {
-                currentChannelName = null;
-                motdLabel.setText("");
-                channelNameLabel.setText("");
-                updateBadge(channelTab, channel);
-                userList.setItems(FXCollections.observableArrayList());
-                upperTabPane.getSelectionModel().select(serverTab);
-                showTab(upperTabPane.getSelectionModel().getSelectedItem());
-            }
-        });
-    }
-
-    public void channelEvent(String channel, String text) {
-        Platform.runLater(() -> addToChannel(channel, event(text)));
-    }
-
-    /** A message from someone else in a channel; highlighted when it mentions our nick. */
-    public void channelMessage(String channel, Message message) {
-        message.setHighlight(Highlight.mentions(message.getMessage(), ownNick()));
-        Platform.runLater(() -> addToChannel(channel, message));
-    }
-
-    public void queryMessage(String nick, Message message) {
-        Platform.runLater(() -> addToQuery(nick, message, true));
-    }
-
-    /** Shown in the conversation with {@code nick} if it is open, otherwise in the server tab. */
-    public void queryOrServer(String nick, Message message) {
-        Platform.runLater(() -> {
-            if (!addToQuery(nick, message, false)) {
-                addToServer(message);
-            }
-        });
-    }
-
-    public void queryEvent(String nick, String text) {
-        Platform.runLater(() -> addToQuery(nick, event(text), false));
-    }
-
-    public void usersChanged(String channel) {
-        Platform.runLater(() -> {
-            if (currentChannelName != null && key(currentChannelName).equals(key(channel))) {
-                refreshUserList();
-            }
-        });
-    }
-
-    public void topicChanged(String channel, String topic) {
-        Platform.runLater(() -> {
-            if (currentChannelName != null && key(currentChannelName).equals(key(channel))) {
-                motdLabel.setText(topic);
-            }
-        });
-    }
-
-    public void nickChanged(String oldNick, String newNick) {
-        Platform.runLater(() -> {
-            Tab tab = queryTabs.remove(key(oldNick));
-            if (tab != null && !queryTabs.containsKey(key(newNick))) {
-                tab.setText(newNick);
-                tab.setUserData(newNick);
-                queryTabs.put(key(newNick), tab);
-                queryBuffers.put(key(newNick), queryBuffers.remove(key(oldNick)));
-                unread.rename(oldNick, newNick);
-                addToQuery(newNick, event(oldNick + " jest teraz znany jako " + newNick), false);
-            } else if (tab != null) {
-                queryTabs.put(key(oldNick), tab);
-            }
-            if (currentChannelName != null) {
-                refreshUserList();
-            }
-        });
-    }
-
-    /** Names of the channels open in the window (safe to call from any thread). */
-    public List<String> joinedChannels() {
-        return new ArrayList<>(joinedNames);
-    }
-
-    /** Shows a line in the server tab and every joined channel (connection state changes). */
-    public void broadcast(String text) {
-        Platform.runLater(() -> {
-            addToServer(event(text));
-            for (String channel : channelObsList) {
-                addToChannel(channel, event(text));
-            }
-        });
-    }
-
-    public boolean isIgnored(String nick) {
-        return ignoreList.contains(nick);
     }
 
     // ------------------------------------------------------------------ clock
@@ -798,6 +692,18 @@ public class MainWindowController implements CommandContext {
                 "Wprowadź nazwę #kanału", 1);
     }
 
+    @FXML
+    private void onConnectToMenuItemClicked(ActionEvent event) throws IOException {
+        App.openStartScreen();
+    }
+
+    @FXML
+    private void onDisconnectMenuItemClicked(ActionEvent event) {
+        if (current != null) {
+            confirmDisconnect(current);
+        }
+    }
+
     // Open colour preference window
     @FXML
     private void onPreferencesMenuItemClicked(ActionEvent event) throws IOException {
@@ -807,7 +713,7 @@ public class MainWindowController implements CommandContext {
     // Exit the application
     @FXML
     private void onExitMenuItemClicked(ActionEvent event) {
-        App.exit(); // App.stop() disconnects the client
+        App.exit(); // App.stop() disconnects every server
     }
 
     // Change the topic
@@ -822,21 +728,9 @@ public class MainWindowController implements CommandContext {
 
     @FXML
     private void onBannedMenuItemClicked(ActionEvent event) {
-        channelState().ifPresent(channel -> client().getServerInfo().getChannelMode('b').ifPresent(banMode -> {
-            // re-enabling tracking makes Kitteh request the list again; the reply arrives
-            // as a ChannelModeInfoListEvent (see IRCHandler.onModeInfoList)
-            pendingBanLists.add(channel.getLowerCaseName());
-            channel.setModeInfoTracking(banMode, false);
-            channel.setModeInfoTracking(banMode, true);
-        }));
-    }
-
-    // Called from IRCHandler when a channel's ban list arrives
-    public void showBanList(Channel channel, List<ModeInfo> bans) {
-        if (!pendingBanLists.remove(channel.getLowerCaseName())) {
-            return; // not requested from the menu
+        if (current != null && currentKey.isChannel()) {
+            current.requestBanList(currentKey.getName());
         }
-        Platform.runLater(() -> dialogFactory.createBanListDialog(stackRootPane, borderPane, channel.getName(), bans));
     }
 
     @FXML
@@ -859,17 +753,19 @@ public class MainWindowController implements CommandContext {
         }
     }
 
-    // Sets or removes the channel key (+k); an empty key removes it
+    // Sets or removes the channel key (+k); an empty key removes it. The key is remembered for re-joining.
     public void setChannelKey(String key) {
-        channelState().ifPresent(channel -> client().getServerInfo().getChannelMode('k').ifPresent(keyMode -> {
+        channelState().ifPresent(channel -> getClient().getServerInfo().getChannelMode('k').ifPresent(keyMode -> {
             if (key.isEmpty()) {
                 // many servers require the current key (or any value) to remove it
-                String current = channel.getModes().getByMode('k').stream()
+                String currentKeyValue = channel.getModes().getByMode('k').stream()
                         .map(status -> status.getParameter().orElse("*"))
                         .findFirst().orElse("*");
-                channel.commands().mode().add(ModeStatus.Action.REMOVE, keyMode, current).execute();
+                channel.commands().mode().add(ModeStatus.Action.REMOVE, keyMode, currentKeyValue).execute();
+                current.channelKeys().forget(channel.getName());
             } else if (ChannelModes.isValidKey(key)) {
                 channel.commands().mode().add(ModeStatus.Action.ADD, keyMode, key).execute();
+                current.channelKeys().remember(channel.getName(), key);
             } else {
                 echo("Hasło kanału nie może zawierać spacji ani przecinków");
             }
@@ -880,7 +776,7 @@ public class MainWindowController implements CommandContext {
     private void toggleChannelMode(char mode) {
         channelState().ifPresent(channel -> {
             boolean isSet = channel.getModes().containsMode(mode);
-            client().getServerInfo().getChannelMode(mode).ifPresent(channelMode ->
+            getClient().getServerInfo().getChannelMode(mode).ifPresent(channelMode ->
                     channel.commands().mode().add(isSet ? ModeStatus.Action.REMOVE : ModeStatus.Action.ADD, channelMode).execute());
         });
     }

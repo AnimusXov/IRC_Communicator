@@ -13,9 +13,11 @@ import org.kitteh.irc.client.library.exception.KittehNagException;
 import org.kitteh.irc.client.library.feature.auth.SaslPlain;
 
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 
 /**
- * Builds the Kitteh IRC client for a saved server and keeps it in {@link #client}.
+ * Builds and connects the Kitteh IRC client for a saved server. Each connection gets its
+ * own client (see {@code ConnectionManager}); nothing is kept here.
  * <p>
  * TLS is chosen per server ({@link Server#isSecure()}). An empty or invalid port falls
  * back to {@value #TLS_PORT} with TLS and {@value #PLAIN_PORT} without. The saved
@@ -29,8 +31,6 @@ public class Connect {
     public static final int PLAIN_PORT = 6667;
     private static final String DEFAULT_REAL_NAME = "KhIRC";
 
-    public static Client client;
-
     public Connect() {
     }
 
@@ -41,7 +41,7 @@ public class Connect {
      * @param useLogin   whether the saved password may be used; the caller checks
      *                   {@link LoginPolicy} (and asks the user) before connecting
      */
-    public void connect(Server server, User user, boolean isUserInfo, boolean useLogin) {
+    public Client connect(Server server, User user, boolean isUserInfo, boolean useLogin, Consumer<Client> beforeConnect) {
         setDefaultNames(user);
 
         boolean secure = server.isSecure();
@@ -79,11 +79,9 @@ public class Connect {
                     }
                 });
 
-        if (client != null) {
-            client.shutdown();
-        }
         logger.info("Connecting to {}:{} ({})", server.getIp(), port, secure ? "TLS" : "plaintext");
-        client = builder.build();
+        Client client = builder.build();
+        beforeConnect.accept(client); // event handlers must be registered before the first event
         client.getEventManager().registerEventListener(
                 new NickFallbackListener(user.getNickname(), user.getAlt_nickname()));
         if (method == AuthMethod.SASL_PLAIN) {
@@ -101,6 +99,7 @@ public class Connect {
                 }
             }
         }
+        return client;
     }
 
     static int parsePort(String port, boolean secure) {
