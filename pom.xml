@@ -33,6 +33,13 @@
             <groupId>org.jfxtras</groupId>
             <artifactId>jmetro</artifactId>
             <version>11.6.16</version>
+            <exclusions>
+                <!-- JMetro drags in JavaFX 11.0.2 natives, which clash with JavaFX 17 -->
+                <exclusion>
+                    <groupId>org.openjfx</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- 9.0.x is the JFoenix line for Java 9+; 8.0.x depends on JavaFX 8 internals. -->
         <dependency>
@@ -108,6 +115,8 @@
                                     <manifestEntries>
                                         <!-- log4j ships multi-release classes -->
                                         <Multi-Release>true</Multi-Release>
+                                        <!-- JFoenix 9 needs this for its reflection helper (java -jar only) -->
+                                        <Add-Opens>java.base/java.lang.reflect</Add-Opens>
                                     </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
@@ -137,6 +146,7 @@
                     <!-- JFoenix 9 reflects into JavaFX internals; when JavaFX is on the
                          module path (javafx:run) those packages have to be opened. -->
                     <options>
+                        <option>--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</option>
                         <option>--add-opens=javafx.controls/javafx.scene.control=ALL-UNNAMED</option>
                         <option>--add-opens=javafx.controls/javafx.scene.control.skin=ALL-UNNAMED</option>
                         <option>--add-opens=javafx.graphics/javafx.scene=ALL-UNNAMED</option>
@@ -186,6 +196,9 @@
                                         <minVersion>17</minVersion>
                                         <initialHeapSize>128</initialHeapSize>
                                         <maxHeapSize>1024</maxHeapSize>
+                                        <opts>
+                                            <opt>--add-opens=java.base/java.lang.reflect=ALL-UNNAMED</opt>
+                                        </opts>
                                     </jre>
                                     <versionInfo>
                                         <fileVersion>1.0.0.0</fileVersion>
