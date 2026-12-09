@@ -51,6 +51,25 @@ public class Server {
         this.port = port;
     }
 
+    /**
+     * True when {@code other} is a different saved server with the same name, or with the
+     * same host and port (names and hosts compared case-insensitively, ignoring
+     * surrounding whitespace). Used to stop the server list from getting duplicates.
+     */
+    public boolean conflictsWith(Server other) {
+        if (other == null || (id != 0 && id == other.id)) {
+            return false;
+        }
+        boolean sameName = normalize(name).equalsIgnoreCase(normalize(other.name));
+        boolean sameAddress = normalize(ip).equalsIgnoreCase(normalize(other.ip))
+                && normalize(port).equals(normalize(other.port));
+        return sameName || sameAddress;
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     @Override
     public String toString() {
         return name;

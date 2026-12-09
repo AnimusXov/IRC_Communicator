@@ -79,6 +79,11 @@ public class ServerGenericDaoImpl implements GenericDao<Server, Integer> {
         return customers;
     }
 
+    /** Returns an existing server that {@code server} would duplicate, see {@link Server#conflictsWith}. */
+    public Optional<Server> findConflict(Server server) {
+        return getAll().stream().filter(server::conflictsWith).findFirst();
+    }
+
     @Override
     public Optional<Integer> save(Server customer) {
         String message = "Serwer posiada puste wartości";
