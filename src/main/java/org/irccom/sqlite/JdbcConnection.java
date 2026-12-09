@@ -1,5 +1,6 @@
 package org.irccom.sqlite;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -13,8 +14,8 @@ public class JdbcConnection {
     private static final Logger LOGGER = LogManager.getLogger(JdbcConnection.class);
     private static Optional<Connection> connection = Optional.empty();
 
-    // config.db is not committed (it holds saved IRC passwords), so the schema
-    // is created on first launch.
+    // config.db (see ConfigLocation) holds saved IRC passwords and is never committed,
+    // so the schema is created on first launch.
     private static final String[] SCHEMA = {
             "CREATE TABLE IF NOT EXISTS preference (\n"
                     + "    id    int not null constraint preference_pk primary key,\n"
@@ -39,13 +40,15 @@ public class JdbcConnection {
 
     public static Optional<Connection> getConnection() {
         if (!connection.isPresent()) {
-            String url = "jdbc:sqlite:config.db";
+            String url = null;
             try {
+                url = "jdbc:sqlite:" + ConfigLocation.databasePath();
                 Connection conn = DriverManager.getConnection(url);
                 createSchemaIfMissing(conn);
                 connection = Optional.of(conn);
-            } catch (SQLException ex) {
-                LOGGER.error("Could not open {}", url, ex);
+                LOGGER.info("Using database {}", url);
+            } catch (SQLException | IOException ex) {
+                LOGGER.error("Could not open the database {}", url, ex);
             }
         }
 
