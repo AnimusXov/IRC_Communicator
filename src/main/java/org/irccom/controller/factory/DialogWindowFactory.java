@@ -23,4 +23,20 @@ public class DialogWindowFactory {
         return result.orElse(no) == yes;
     }
 
+    public static void showError(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        Theme.apply(alert.getDialogPane().getScene());
+        alert.showAndWait();
+    }
+
+    public static void showInfo(String title, String content) {
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, content, ButtonType.OK);
+        alert.setTitle(title);
+        alert.setHeaderText(null);
+        Theme.apply(alert.getDialogPane().getScene());
+        alert.showAndWait();
+    }
+
 }

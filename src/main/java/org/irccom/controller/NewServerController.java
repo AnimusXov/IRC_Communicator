@@ -10,9 +10,8 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.SelectionMode;
 import javafx.scene.layout.StackPane;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import org.irccom.controller.custom.ChannelCellFactory;
+import org.irccom.controller.factory.DialogWindowFactory;
 import org.irccom.helper.Converter;
 import org.irccom.helper.GlobalInstances;
 import org.irccom.sqlite.model.Server;
@@ -25,8 +24,6 @@ import org.irccom.sqlite.UserGenericDaoImpl;
 import java.util.Optional;
 
 public class NewServerController   {
-
-    private static final Logger logger = LogManager.getLogger(NewServerController.class);
 
     public JFXButton addNewChannelButton;
     Converter converter = new org.irccom.helper.Converter();
@@ -43,7 +40,7 @@ public class NewServerController   {
     public JFXButton saveAutoJoinChannelsButton;
 
     private final GenericDao<User,Integer> USER_DAO = new UserGenericDaoImpl();
-    private final GenericDao<Server,Integer> SERVER_DAO = new ServerGenericDaoImpl();
+    private final ServerGenericDaoImpl SERVER_DAO = new ServerGenericDaoImpl();
     public JFXButton newUserAddButton;
     public StackPane stackPane;
 
@@ -66,7 +63,17 @@ public class NewServerController   {
         saveNewChannelList(helper.getPopulate());
     }
 
+    // auto-join channels are stored in the user row, so this saves the user settings
     private void saveNewChannelList(boolean isUpdate){
+        saveNewUser(isUpdate);
+    }
+
+    // id of the server this window edits: the selected one, or the one saved here
+    private Optional<Integer> currentServerId(boolean isUpdate){
+        if(isUpdate) {
+            return Optional.of(helper.getSelectedServerServer().getId());
+        }
+        return savedServerId;
     }
     private void saveNewSever(boolean isUpdate){
         Server server = new Server(
@@ -74,9 +81,20 @@ public class NewServerController   {
                 newServerIpAddress.getText(),
                 newServerPort.getText()
         );
-        if(isUpdate) {
-            // without the id the UPDATE matched no row
-            server.setId(helper.getSelectedServerServer().getId());
+        if(server.getName().trim().isEmpty() || server.getIp().trim().isEmpty()) {
+            DialogWindowFactory.showError("Błąd", "Podaj nazwę i adres serwera.");
+            return;
+        }
+        Optional<Integer> id = currentServerId(isUpdate);
+        id.ifPresent(server::setId);
+        Optional<Server> conflict = SERVER_DAO.findConflict(server);
+        if(conflict.isPresent()) {
+            DialogWindowFactory.showError("Serwer już istnieje",
+                    "Serwer \"" + conflict.get().getName() + "\" ma już taką nazwę lub ten sam adres i port.");
+            return;
+        }
+        if(id.isPresent()) {
+            // editing, or saving again from the same window: update instead of inserting
             SERVER_DAO.update(server);
         }
         else {
@@ -100,18 +118,13 @@ public class NewServerController   {
         channelsSet.clear();
         channelsSet.addAll(autoJoinChannelsListView.getItems());
 
-        int serverId;
-        if(isUpdate) {
-            serverId = helper.getSelectedServerServer().getId();
-        }
-        else if(savedServerId.isPresent()) {
-            serverId = savedServerId.get();
-        }
-        else {
+        Optional<Integer> id = currentServerId(isUpdate);
+        if(!id.isPresent()) {
             // the user row is keyed by server id, so the server has to be saved first
-            logger.warn("Save the server before saving user settings");
+            DialogWindowFactory.showError("Błąd", "Najpierw zapisz serwer.");
             return;
         }
+        int serverId = id.get();
         user.setId(serverId);
         if(USER_DAO.get(serverId).isPresent()) {
             USER_DAO.update(user);

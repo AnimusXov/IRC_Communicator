@@ -61,5 +61,27 @@ public class JdbcConnection {
                 statement.execute(ddl);
             }
         }
+        cleanUpUserRows(conn);
+    }
+
+    /*
+     * Each server has at most one user row (user.id = server.id). Older versions could
+     * leave rows behind: user settings saved with id 0, and rows of deleted servers.
+     * Since server ids can be reused, such a row (with its saved password) could later
+     * attach itself to a new server, so orphans are removed, duplicates collapsed to
+     * the newest row, and a unique index keeps it that way.
+     */
+    private static void cleanUpUserRows(Connection conn) {
+        try (Statement statement = conn.createStatement()) {
+            int orphans = statement.executeUpdate("DELETE FROM user WHERE id NOT IN (SELECT id FROM server)");
+            int duplicates = statement.executeUpdate(
+                    "DELETE FROM user WHERE rowid NOT IN (SELECT MAX(rowid) FROM user GROUP BY id)");
+            statement.execute("CREATE UNIQUE INDEX IF NOT EXISTS user_id_unique ON user (id)");
+            if (orphans > 0 || duplicates > 0) {
+                LOGGER.info("Removed {} orphaned and {} duplicate user row(s)", orphans, duplicates);
+            }
+        } catch (SQLException ex) {
+            LOGGER.warn("Could not clean up user rows", ex);
+        }
     }
 }
