@@ -30,19 +30,26 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
 - **Alternative nickname**: if the server rejects the nickname (for example because
   it's in use), the client switches to the alternative nickname. If that is
   rejected too, the IRC library appends a character to the nick.
-- **Main window**
-  - "Serwer" tab with numeric replies (MOTD, WHOIS, `/list`, errors, ...), server
+- **Several servers at once**: each connection gets a tab at the top of the chat
+  window. "Serwer → Połącz z…" opens the start screen to connect to another saved
+  server; picking a server that is already connected just switches to its tab.
+  Closing a server tab, "Serwer → Rozłącz" or "Rozłącz z serwerem" in the list
+  disconnects only that server (after a confirmation) and removes its channels and
+  conversations. Closing the window disconnects everything.
+- **Main window** (for the selected server)
+  - The list on the left shows "Serwer", the joined channels and private
+    conversations (`@ nick`). Click an entry to show it; right-click to leave a
+    channel ("Odłącz"), close a conversation or disconnect. The "Dodaj" button joins
+    a new channel. The first channel joined is shown automatically.
+  - "Serwer" shows numeric replies (MOTD, WHOIS, `/list`, errors, ...), server
     notices, invites and notices from services such as NickServ.
-  - "Kanał" tab: double-click a channel in the left list to show it. Right-click a
-    channel to leave it ("Odłącz"). The "Dodaj" button joins a new channel. The
-    first channel joined is shown automatically.
   - Joins, parts, quits, kicks, nick changes, mode and topic changes are shown as
     grey lines in the affected channels, and the user list follows them.
   - `/me` actions are shown as `* nick text`, notices as `-nick- text`.
   - Messages that mention your nickname (as a whole word) get a yellow background.
-  - Channels and private conversations that aren't on screen show unread counts:
-    `#channel (3)` in the channel list, a badge on the tab. Red means a mention or a
-    private message.
+  - Channels and private conversations that aren't on screen show unread counts
+    (`#channel (3)` in the list) and each server tab shows the total for that
+    server. Red means a mention or a private message.
   - mIRC formatting codes are rendered: bold, italic, underline and the 16
     foreground colours. Background colours and reverse are not drawn; the codes
     themselves are never shown.
@@ -53,8 +60,8 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
     a user to open a private conversation, request WHOIS, kick, give operator
     status (+o), or ban ("Zbanuj": sets `+b nick!*@host`, or `nick!*@*` when the host
     isn't known, then kicks the user).
-  - Private conversations open in their own tabs, both incoming and outgoing. Away
-    replies are shown in the conversation with that user.
+  - Private conversations open automatically for incoming messages, or with
+    `/query`. Away replies are shown in the conversation with that user.
   - "Kanał" menu: change the topic, toggle protected topic (`+t`) and no external
     messages (`+n`), set or remove the channel key (`+k`; leave the field empty to
     remove it), and show the ban list (with an option to remove a ban).
@@ -69,17 +76,17 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
 - **Reconnect**: when the connection drops, a message appears in the server tab
   and every channel, and the client reconnects automatically after 5 s, 10 s,
   20 s, ... up to 5 minutes between attempts. Channels that were open are joined
-  again. `/quit` disconnects without reconnecting; `/reconnect` connects again.
+  again, with the channel key if you joined with one or set/saw `+k`. `/quit` disconnects without reconnecting; `/reconnect` connects again.
 - Replies to CTCP `VERSION`, `TIME`, `FINGER` and `PING` queries.
 
 ### Commands
 
-Type commands into the message field. "Current channel" means the channel shown
-in the "Kanał" tab while that tab is selected.
+Type commands into the message field. They act on the selected server; "current
+channel" means the channel on screen.
 
 | Command | Effect |
 |---------|--------|
-| `/join #channel` | Join a channel (`#` is added if it's missing). |
+| `/join #channel [key]` | Join a channel (`#` is added if it's missing); the key is remembered for re-joining. |
 | `/part [#channel] [reason]` | Leave a channel (default: current channel). |
 | `/msg <nick\|#channel> <text>` | Send a message. |
 | `/query <nick> [text]` | Open a private conversation tab, optionally sending a message. |
@@ -94,10 +101,10 @@ in the "Kanał" tab while that tab is selected.
 | `/invite <nick> [#channel]` | Invite to a channel (default: current channel). |
 | `/away [message]` | Set away; without a message, mark yourself back. |
 | `/list [params]` | Request the channel list (printed in the server tab). |
-| `/ignore [nick]` | Ignore a nick for this session (without a nick: show the list). |
+| `/ignore [nick]` | Ignore a nick on this server (saved; without a nick: show the list). |
 | `/unignore <nick>` | Stop ignoring a nick. |
-| `/quote <line>`, `/raw <line>` | Send a raw IRC line. |
-| `/quit [reason]` | Disconnect; the application stays open. |
+| `/quote <line>`, `/raw <line>` | Send a raw IRC line (echoed with passwords masked). |
+| `/quit [reason]` | Disconnect the selected server; its tab and the application stay open. |
 | `/reconnect` | Connect again after `/quit` or a failed reconnect. |
 | `/help` | List the commands. |
 
@@ -185,8 +192,11 @@ The database stores:
 | `server`     | id, display name, host, port, TLS flag                                          |
 | `user`       | settings per server id: nickname, alternative nickname, real name, username, auto-join channels, login method (the `password` column is only kept for migrating old databases, see below) |
 | `preference` | nickname colour settings                                                        |
+| `ignore_list`| ignored nicks per server                                                        |
+| `setting`    | application settings (chat log options)                                         |
 
-When you delete a server, its user settings and saved password are deleted too.
+When you delete a server, its user settings, ignore list and saved password are
+deleted too.
 On startup the app also removes user settings that no longer belong to any server
 (older versions could leave these behind). `*.db` is in `.gitignore`. Never commit
 or share this file.
@@ -243,30 +253,66 @@ Link previews are fetched automatically. When someone posts an http(s) link in a
 channel you've joined, your machine sends a request to that host. Downloads have
 a 5 second timeout and a 10 MB limit, but only when the server reports the size.
 
-## Logging
+## Chat logs
+
+Conversations are written to plain-text UTF-8 files next to `config.db`:
+
+```
+<config folder>/logs/<server name>/<#channel or nick>/YYYY-MM-DD.log
+```
+
+The server tab is logged to `<server name>/(server)/` if enabled. Names are
+lower-cased; characters Windows doesn't allow in file names (and `%`) are written as
+`%XX`, so `#c++` and `#c__` get separate folders. One line per message:
+
+```
+[14:03:12] <bob> hello
+[14:03:20] * bob waves
+[14:03:31] -ChanServ- notice text
+[14:04:02] → alice (a@host) dołączył do #java
+```
+
+Formatting codes are removed. Files are written by a background thread, flushed
+every 2 seconds and on disconnect/exit.
+
+When a channel or conversation opens, the last 200 lines of yesterday's and today's
+log are shown dimmed above a "— wcześniejsza historia —" line.
+
+Settings ("Ustawienia → Preferencje"): "Zapisuj historię rozmów na dysku" (default
+on) and "Zapisuj także zakładkę Serwer" (default off). "Ustawienia → Otwórz folder
+logów" opens the folder.
+
+**Privacy**: logs contain everything said in your channels and private
+conversations, unencrypted. Lines you send that carry secrets are masked before
+they are shown or logged: commands to services such as `NickServ IDENTIFY`,
+`REGISTER`, `GHOST`, `SET PASSWORD` become e.g. `IDENTIFY ****`, and raw `PASS`,
+`AUTHENTICATE` and `OPER` lines sent with `/quote` are masked too. SASL and the
+automatic NickServ login are never shown or logged.
+
+## Application log
 
 Logs go to the console through Log4j 2 (`src/main/resources/log4j2.xml`). To see
-the raw IRC traffic, set the `org.irccom.irc.Connect` logger to `debug`. The
-traffic includes NickServ commands, so don't share that log.
+the raw IRC traffic, set the `org.irccom.irc.Connect` logger to `debug`. Outgoing
+`PASS`, `AUTHENTICATE`, `OPER` and service password commands are masked there, but
+the traffic still contains your conversations, so don't share that log.
 
 ## Known limitations / TODO
 
 - Most IRC behaviour (operator actions, SASL/NickServ login, reconnect, event
-  display) is unit-tested against fakes but hasn't been tested against a live IRC
-  server.
-- Only one network connection at a time. No chat logging to disk, no channel list
-  browser window (`/list` prints to the server tab), no DCC.
-- The ignore list only lasts for the session.
+  display, several servers at once) is unit-tested against fakes but hasn't been
+  tested against a live IRC server.
+- No channel list browser window (`/list` prints to the server tab), no DCC.
+- Logs are never deleted or rotated by the app.
 - The keyring integration was tested on Windows (Credential Manager). macOS
   Keychain and Linux Secret Service are supported by the library but haven't been
   tried with this app.
-- Channel keys aren't remembered for re-joining after a reconnect.
 - The +t/+n menu items toggle based on the modes the client knows about. They
   don't show the current state.
 - Text typed in the "Serwer" tab is not sent (use `/msg` or `/quote`).
 - Image previews are downloaded on the IRC event thread or the UI thread. A slow
   host can delay the UI for up to the timeout.
-- Message buffers keep the last 2000 lines per conversation, in memory only.
+- Message buffers keep the last 2000 lines per conversation in memory; older
+  history is only in the log files.
 
 ## Project structure
 
@@ -274,6 +320,7 @@ traffic includes NickServ commands, so don't share that log.
 src/main/java/org/irccom/
 ├── App.java, Launcher.java     JavaFX application and plain main class for the jar
 ├── chat/                       formatting codes, highlights, nick completion, input history, unread counts, ignore list
+├── connection/                 ServerConnection (one per server), ConnectionManager, conversation keys, channel keys
 ├── controller/                 FXML controllers (start screen, main window, server editor, settings)
 │   ├── custom/                 list cells (incl. MessageCell) / comparators
 │   ├── factory/                dialogs, windows, image previews
@@ -283,6 +330,7 @@ src/main/java/org/irccom/
 ├── irc/                        connection setup (Connect), login policy, slash commands (UserCommand, CommandContext, IrcActions), reconnect policy
 │   ├── listener/               Kitteh event handlers (IRCHandler, ConnectionListener, NickFallbackListener, NickServIdentifyListener)
 │   └── model/                  chat message / channel models
+├── logs/                       chat log files: paths, line format, redaction, background writer, scrollback
 ├── passwords/                  PasswordStore, OS keyring backend, session-only fallback, migration of old passwords
 └── sqlite/                     config.db location, schema migration, DAOs
 src/main/resources/

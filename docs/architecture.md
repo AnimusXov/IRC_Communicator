@@ -1,76 +1,108 @@
 # Architecture
 
-IRC Communicator is a single-module JavaFX application. It has no service layer:
-controllers talk to the IRC client (through small interfaces where it matters for
-testing) and to the DAOs.
+IRC Communicator is a single-module JavaFX application. Controllers talk to
+per-server connection objects (`ServerConnection`, owned by `ConnectionManager`) and
+to the DAOs. `App` holds the application-wide objects: the connection manager, the
+chat logger, the log settings and the single chat window.
 
 ## Startup flow
 
-1. `Launcher.main` → `App.main` → `App.start` loads `fxml/menu.fxml` (`MenuController`).
-2. `MenuController` lists saved servers from `ServerGenericDaoImpl`. On "Połącz":
-   - it loads the user settings for the selected server (`UserGenericDaoImpl.get(serverId)`,
-     password included via `PasswordStore`), or builds a temporary `User` from the
-     nickname/username fields;
-   - with "Użyj globalnych ustawień" ticked, the typed names replace the saved ones;
-   - `LoginPolicy.decide(...)` says whether the saved password may be sent; for a
-     plaintext connection the user is asked first (SASL needs TLS);
-   - it calls `Connect.connect(...)`. This builds the Kitteh `Client`, stores it in the
-     static `Connect.client`, registers `NickFallbackListener` (alternative nickname)
-     and the login (server password, `SaslPlain` in the auth manager, or
-     `NickServIdentifyListener`), connects, and queues the auto-join channels;
-   - it closes the start screen and opens `fxml/main_window.fxml`.
-3. `MainWindowController.initialize()` registers `IRCHandler` and `ConnectionListener`
-   on the client's event manager and sets up tabs, lists, input field and clock.
-4. Every window's scene goes through `Theme.apply(scene)` (JMetro light plus
-   `stylesheet/theme-overrides.css`).
-5. Quitting goes through `App.exit()` / `App.stop()`, which disconnects the client.
+1. `Launcher.main` → `App.main` → `App.start` shows `fxml/menu.fxml` (`MenuController`).
+2. On "Połącz", `MenuController`:
+   - focuses the existing connection if the server is already connected;
+   - loads the user settings (`UserGenericDaoImpl.get(serverId)`, password via
+     `PasswordStore`) or builds a temporary `User` from the start screen fields;
+   - checks `LoginPolicy` (asks before sending a password without TLS);
+   - calls `App.connections().connect(...)`. The manager creates a `ServerConnection`,
+     lets `Connect` build the Kitteh `Client`, registers that client's own
+     `IRCHandler`, `ConnectionListener`, `NickFallbackListener` and login before
+     connecting, and notifies listeners;
+   - opens (or focuses) the chat window with `App.showMainWindow(connection)` and
+     closes the start screen. "Serwer → Połącz z…" opens another start screen.
+3. `MainWindowController` registers itself as `ConnectionManager.Listener` and as the
+   `ConnectionView` of every connection; it adds one tab per connection.
+4. Every window's scene goes through `Theme.apply(scene)`.
+5. Quitting goes through `App.exit()` / `App.stop()`: all connections are shut down
+   and the chat logs flushed and closed.
+
+## Connection model
+
+```
+ConnectionManager ──* ServerConnection ── Client (Kitteh) ── IRCHandler, ConnectionListener
+                        ├─ Server, User models
+                        ├─ IrcActions (KittehIrcActions)   ← slash commands
+                        ├─ ReconnectPolicy, ChannelKeys, IgnoreList (saved per server)
+                        └─ conversations: ConversationKey → ObservableList<Message>, UnreadTracker
+```
+
+- At most one `ServerConnection` per saved server id.
+- `ConversationKey` identifies the server buffer, a channel or a private conversation
+  (case-insensitive).
+- `ConnectionView` is how a connection tells the window about changes (message added,
+  conversations changed, users/topic changed, ban list); `isDisplayed` decides what
+  counts as unread.
+- `ConversationLog` is where every buffered message is also written (`ChatLogger`),
+  and where scrollback comes from.
 
 ## Packages
 
 | Package | Responsibility |
 |---------|----------------|
-| `org.irccom` | `App` (JavaFX `Application`) and `Launcher` (plain main class for the shaded jar). |
+| `org.irccom` | `App` (JavaFX `Application`, application-wide objects) and `Launcher` (plain main class for the shaded jar). |
+| `org.irccom.connection` | `ServerConnection`, `ConnectionManager`, `ConversationKey`, `ChannelKeys`, `ConnectionView`, `ConversationLog`. |
+| `org.irccom.logs` | `ChatLogger` (implements `ConversationLog`), `ChatLogWriter` (background writer, scrollback reads), `LogPaths` (file names), `LogLineFormat`, `LogRedactor` (masks secrets in outgoing lines), `LogSettings`. |
 | `org.irccom.chat` | UI-independent chat logic: `IrcFormatting` (mIRC codes → spans / stripping), `Highlight` (nick mentions), `NickCompleter` (Tab completion), `InputHistory` (Up/Down), `UnreadTracker` (unread counts and mentions), `IgnoreList`. |
 | `org.irccom.controller` | FXML controllers. `MenuController`: start screen, server list, connect. `NewServerController`: add/edit a server (TLS), its user settings (login method) and auto-join channels. `MainWindowController`: chat window; implements `CommandContext`. `SettingsController`: nickname colours. |
 | `org.irccom.controller.factory` | `JFXDialogFactory` (add channel, topic, channel key, ban list and NickServ registration dialogs), `DialogWindowFactory` (confirm/info/error alerts), `SceneFactory` (secondary windows), `MessageCompomentFactory` (image previews for links). |
 | `org.irccom.controller.custom` | `MessageCell` (renders a chat line), editable channel list cell for the server editor, server comparator. |
 | `org.irccom.controller.model` | `PrefixUser`: a Kitteh `User` with its channel mode prefix. |
 | `org.irccom.controller.preset` | `Config`: default and user colour maps, and the rank order of mode prefixes. |
-| `org.irccom.helper` | `Theme`, `Converter`, `Validator`, `GlobalInstances` (state shared between the start screen and the server editor). |
-| `org.irccom.irc` | `Connect` (client construction, TLS and login), `LoginPolicy`, `UserCommand` (slash command parsing and execution), `CommandContext` and `IrcActions` (what a command may use; `KittehIrcActions` is the real implementation), `ReconnectPolicy` (backoff), `ChannelModes` (ban masks, key validation). |
+| `org.irccom.helper` | `Theme`, `Converter`, `Validator`. |
+| `org.irccom.irc` | `Connect` (client factory: TLS and login), `LoginPolicy`, `UserCommand` (slash command parsing and execution), `CommandContext` and `IrcActions` (what a command may use; `KittehIrcActions` is the real implementation), `ReconnectPolicy` (backoff), `ChannelModes` (ban masks, key validation). |
 | `org.irccom.irc.listener` | `IRCHandler` (messages, notices, actions, joins/parts/quits/kicks, nick/mode/topic changes, invites, numerics), `ConnectionListener` (disconnect messages, backoff, re-joining after reconnect), `NickFallbackListener`, `NickServIdentifyListener`. All are MBassador `@Handler` classes. |
 | `org.irccom.irc.model` | `Message`: one chat line (kind, sender, text, highlight flag, optional image). |
 | `org.irccom.passwords` | `PasswordStore` (all password access), `Passwords` (picks the store at startup and migrates old plain-text passwords), `KeyringPasswordStore` over a `SecretBackend` (`JavaKeyringBackend` = OS keyring), `SessionPasswordStore` (memory-only fallback), `LegacyPasswordColumn` (the old `user.password` column; read/clear only). |
-| `org.irccom.sqlite` | `ConfigLocation` (per-user folder for `config.db`), `SchemaMigration` (creates and upgrades the schema, cleans up user rows), `JdbcConnection` (single shared connection), DAOs for `server`, `user` and `preference`, `AuthMethod`. |
+| `org.irccom.sqlite` | `ConfigLocation` (per-user folder for `config.db` and logs), `SchemaMigration` (creates and upgrades the schema, cleans up user rows), `JdbcConnection` (single shared connection), DAOs for `server`, `user`, `preference`, `SqliteIgnoreStore`, `SettingsDao`, `AuthMethod`. |
 
-## Chat window model
+## Chat window
 
-`MainWindowController` keeps one `ObservableList<Message>` per channel and per
-private conversation, keyed by lower-case name, plus the server buffer. The message
-list shows the buffer of the selected tab ("Serwer", "Kanał" = the channel picked
-in the channel list, or a conversation tab). Kitteh `Channel` objects are snapshots,
-so the controller looks up the current state by name (`channelState()`) whenever it
-needs users, topic or modes. Buffers are trimmed to 2000 lines.
+`MainWindowController` shows one tab per connection; the list on the left is the
+selected connection's `conversations()`, and the message list shows the buffer of the
+selected `ConversationKey`. Kitteh `Channel` objects are snapshots, so the current
+state (users, topic, modes) is looked up by name (`ServerConnection.channel(name)`).
+Buffers are trimmed to 2000 lines.
 
-Slash commands: `onEnterKeyPress` → `UserCommand.run(line, this)`. A command reads
-its arguments, uses `CommandContext` for the active conversation and local output,
-and `IrcActions` for anything sent to the server. Errors become local messages.
+Slash commands: `onEnterKeyPress` → `UserCommand.run(line, this)`. The controller's
+`CommandContext` methods use the selected connection (`irc()` returns its
+`IrcActions`, or one that reports "Brak połączenia z serwerem").
 
 ## Threading
 
-Kitteh delivers events on its own threads. `IRCHandler` and `ConnectionListener`
-only call controller methods that hand the work to the FX thread with
-`Platform.runLater`; buffers, tabs and the unread tracker are only touched on the FX
-thread. `joinedChannels()` is backed by a concurrent set so the reconnect listener
-can read it.
+- Kitteh delivers events on its own threads. Each client's `IRCHandler` and
+  `ConnectionListener` call only their own `ServerConnection`, whose public methods
+  hand the work to the UI executor (`Platform.runLater`). Buffers, conversation
+  lists and unread counts are only changed on the FX thread.
+- `joinedChannels()`, channel keys, the ignore list and the reconnect policy are
+  thread-safe, because handlers read them on IRC threads.
+- `ChatLogWriter` owns one daemon thread: log lines are queued from the FX thread,
+  written there, flushed every 2 s; scrollback is read on the same thread (after
+  pending writes) and handed back to the FX thread.
 
 ## Reconnect
 
 Kitteh fires `ClientConnectionEndedEvent` and, by default, reconnects after a fixed
-delay. `ConnectionListener` sets the delay from `ReconnectPolicy` (5 s doubling to
-5 min, reset after a successful registration) or cancels the reconnect after
-`/quit`. Kitteh doesn't re-join channels after reconnecting, so the listener joins
-every channel still open in the window once the new connection has registered.
+delay. `ConnectionListener` sets the delay from the connection's `ReconnectPolicy`
+(5 s doubling to 5 min) or cancels it after `/quit` or a disconnect. Kitteh doesn't
+re-join channels, so after a successful reconnect the listener joins every channel
+still open, using `ChannelKeys` for keyed channels.
+
+## Chat logs
+
+`ServerConnection.append` passes every new buffer line to `ConversationLog.log`
+(`ChatLogger`), which formats it (`LogLineFormat`), picks the file (`LogPaths`) and
+queues it on `ChatLogWriter`. Scrollback lines are `Message.fromLog` and are never
+logged again. Outgoing text is redacted (`LogRedactor`) before the message is created,
+so the window and the log never see service passwords.
 
 ## Data model
 
@@ -78,6 +110,8 @@ every channel still open in the window once the new connection has registered.
 server(id INTEGER PRIMARY KEY, name, ip, port, secure)
 user(id → server.id, nickname, alt_nickname, real_name, username, password, channel, auth_method)
 preference(id, color)          -- id 1 holds "prefix:#RRGGBBAA,..." pairs
+ignore_list(server_id → server.id, nick_key, nick)
+setting(key PRIMARY KEY, value) -- log.enabled, log.serverTab
 ```
 
 `SchemaMigration` adds `secure` (TLS on for port 6697, off otherwise) and
