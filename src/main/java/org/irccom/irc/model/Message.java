@@ -15,6 +15,30 @@ public class Message {
     private PrefixUser prefixUser;
     private ImageView image;
     boolean hasImage;
+    /** How the line is rendered; see {@link Kind}. */
+    private Kind kind = Kind.MESSAGE;
+    /** The line mentions the user's nick. */
+    private boolean highlight;
+
+    public enum Kind {
+        /** {@code <nick> text} */
+        MESSAGE,
+        /** {@code * nick text} (CTCP ACTION / me) */
+        ACTION,
+        /** {@code -nick- text} */
+        NOTICE,
+        /** join/part/quit/nick/mode lines and local information */
+        EVENT
+    }
+
+    public static Message of(Kind kind, String nickname, String text, String time) {
+        Message message = new Message();
+        message.setKind(kind);
+        message.setNickname(nickname);
+        message.setMessage(text);
+        message.setTime(time);
+        return message;
+    }
 
 public Message(){
 
