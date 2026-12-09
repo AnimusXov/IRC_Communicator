@@ -3,32 +3,48 @@
 A desktop IRC client written in Java with JavaFX. The user interface is in Polish.
 
 > **Status: unfinished / work in progress.** You can connect to a network, join
-> channels and chat. Many menu entries are still placeholders, and the
-> app has had little testing. Don't rely on it as your everyday IRC client.
+> channels, chat and use the basic channel operator tools, but the app has had
+> little testing against real networks. Don't rely on it as your everyday IRC
+> client.
 
 ## Features that work
 
 - **Server list** (start screen "Sieci"): add, edit, delete and sort saved networks
-  (name, host, port).
-- **Per-server user settings** ("Dane Użytkownika"): nickname, real name, username,
-  password and a list of channels to join automatically on connect.
-- **Quick connect**: if a server has no saved user settings, the nickname and
-  username typed on the start screen are used. When they are empty, a random
-  `GuestNNNN` name is used.
+  (name, host, port). A server can't be saved if another saved server already has
+  the same name (case-insensitive) or the same host and port. Name and host are
+  required.
+- **Per-server user settings** ("Dane Użytkownika"): nickname, alternative nickname,
+  real name, username, password and a list of channels to join automatically on
+  connect. Save the server first; the settings are stored per server.
+- **Quick connect**: if a server has no saved user settings, the nickname,
+  alternative nickname and username typed on the start screen are used. When the
+  nickname or username is empty, a random `GuestNNNN` name is used.
+- **"Użyj globalnych ustawień"** (start screen checkbox): when ticked, the names
+  typed on the start screen override the ones saved for the server. The saved real
+  name, password and auto-join channels are still used.
+- **Alternative nickname**: if the server rejects the nickname (for example because
+  it's in use), the client switches to the alternative nickname. If that is
+  rejected too, the IRC library appends a character to the nick.
 - **Main window**
   - "Serwer" tab with server messages (MOTD, notices, WHOIS replies, ...).
   - "Kanał" tab: double-click a channel in the left list to show it. Right-click a
     channel to leave it ("Odłącz"). The "Dodaj" button joins a new channel.
   - User list with mode prefixes (`~ & @ % +`) and configurable colours. Right-click
-    a user to open a private conversation, request WHOIS, kick, or give operator
-    status (+o). "Zbanuj" (ban) does nothing yet.
+    a user to open a private conversation, request WHOIS, kick, give operator
+    status (+o), or ban ("Zbanuj": sets `+b nick!*@host`, or `nick!*@*` when the host
+    isn't known, then kicks the user).
   - Private conversations open in their own tabs, both incoming and outgoing.
-  - Change the channel topic (menu "Kanał" → "Zmień Temat").
+  - "Kanał" menu: change the topic, toggle protected topic (`+t`) and no external
+    messages (`+n`), set or remove the channel key (`+k`; leave the field empty to
+    remove it), and show the ban list (with an option to remove a ban).
   - Register the current nickname with NickServ (menu "Serwer" → "Zarejestruj").
     This sends `REGISTER <password> <email>` and then `CONFIRM <code>`.
   - Inline previews for PNG/JPEG links posted in a channel.
   - Nickname colour preferences (menu "Ustawienia" → "Preferencje"), saved in the
     local database.
+- Every window uses the JMetro light theme, with the app's own colours on top.
+- Closing the app ("Wyjście" on the start screen, "JFFX → Wyjdź", or closing the
+  window) disconnects from the server first.
 - Replies to CTCP `VERSION`, `TIME`, `FINGER` and `PING` queries.
 
 ### Commands
@@ -99,8 +115,23 @@ which needs some JVM flags:
 
 ## Local data: `config.db`
 
-On first start the app creates a SQLite database called `config.db` in the
-**current working directory** and sets up its tables. It stores:
+On first start the app creates a SQLite database called `config.db` in a per-user
+folder and sets up its tables:
+
+| OS            | Location                                                                 |
+|---------------|--------------------------------------------------------------------------|
+| Windows       | `%APPDATA%\IRC_Communicator\config.db`                                   |
+| Linux, macOS  | `$XDG_CONFIG_HOME/irc-communicator/config.db`, or `~/.config/irc-communicator/config.db` when `XDG_CONFIG_HOME` isn't set |
+
+The folder is created when it's missing. On Linux and macOS it gets `0700`
+permissions. The log shows the database path on startup (`Using database ...`).
+
+Older versions created `config.db` in the working directory. If such a file
+exists and there's no database in the new folder yet, it's copied over once.
+The old file is left in place, so delete it yourself once you've checked the
+copy, because it may contain passwords.
+
+The database stores:
 
 | Table        | Contents                                                                        |
 |--------------|---------------------------------------------------------------------------------|
@@ -112,7 +143,9 @@ On first start the app creates a SQLite database called `config.db` in the
 > settings is saved in `config.db` without encryption. Anyone who can read the
 > file can read the password. To avoid storing a password, leave the field empty.
 > When you delete a server, its user settings, including the password, are
-> deleted too. `*.db` is in `.gitignore`. Never commit or share this file.
+> deleted too. On startup the app also removes user settings that no longer
+> belong to any server (older versions could leave these behind). `*.db` is in
+> `.gitignore`. Never commit or share this file.
 
 The saved password is sent as the IRC **server password** (`PASS`) when you
 connect. Many networks accept this as a NickServ login.
@@ -141,11 +174,10 @@ traffic includes NickServ commands, so don't share that log.
 
 ## Known limitations / TODO
 
-- Most of the "Kanał" menu is not implemented: protected topic, channel key,
-  no external messages, ban list. "Pomoc → O programie" isn't either.
-- Ban from the user list does nothing.
-- The alternative nickname is saved but not used when the nickname is taken.
-  Nickname rejections aren't handled.
+- Channel operator actions (ban, kick, +o, +t/+n/+k, ban list) and the nickname
+  fallback haven't been tested against a live IRC server.
+- The +t/+n menu items toggle based on the modes the client knows about. They
+  don't show the current state.
 - Only one network connection at a time. Disconnects and reconnects aren't
   shown in the UI.
 - Join/part/quit/nick events aren't shown as messages. The user list updates only
@@ -154,7 +186,6 @@ traffic includes NickServ commands, so don't share that log.
 - Image previews are downloaded on the IRC event thread or the UI thread. A slow
   host can delay the UI for up to the timeout.
 - Commands other than `/join` aren't implemented yet.
-- `config.db` is created in the working directory, not in a per-user folder.
 - No automated UI tests. The unit tests cover only small helpers.
 
 ## Project structure
@@ -167,11 +198,11 @@ src/main/java/org/irccom/
 │   ├── factory/                dialogs, windows, image previews
 │   ├── model/                  UI model (user + mode prefix)
 │   └── preset/                 colour configuration
-├── helper/                     small utilities (colour conversion, URL validation, shared state)
-├── irc/                        connection setup (Connect), slash commands (UserCommand)
-│   ├── listener/               Kitteh event handlers (IRCHandler)
+├── helper/                     small utilities (theme, colour conversion, URL validation, shared state)
+├── irc/                        connection setup (Connect), slash commands (UserCommand), mode helpers
+│   ├── listener/               Kitteh event handlers (IRCHandler, NickFallbackListener)
 │   └── model/                  chat message / channel models
-└── sqlite/                     JDBC connection, schema and DAOs for server/user/preference
+└── sqlite/                     config.db location, JDBC connection, schema and DAOs for server/user/preference
 src/main/resources/
 ├── fxml/                       window layouts
 ├── stylesheet/                 CSS
