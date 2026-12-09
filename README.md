@@ -30,48 +30,61 @@ A desktop IRC client written in Java with JavaFX. The user interface is in Polis
 - **Alternative nickname**: if the server rejects the nickname (for example because
   it's in use), the client switches to the alternative nickname. If that is
   rejected too, the IRC library appends a character to the nick.
-- **Several servers at once**: each connection gets a tab at the top of the chat
-  window. "Serwer → Połącz z…" opens the start screen to connect to another saved
-  server; picking a server that is already connected just switches to its tab.
-  Closing a server tab, "Serwer → Rozłącz" or "Rozłącz z serwerem" in the list
-  disconnects only that server (after a confirmation) and removes its channels and
-  conversations. Closing the window disconnects everything.
-- **Main window** (for the selected server)
-  - The list on the left shows "Serwer", the joined channels and private
-    conversations (`@ nick`). Click an entry to show it; right-click to leave a
-    channel ("Odłącz"), close a conversation or disconnect. The "Dodaj" button joins
-    a new channel. The first channel joined is shown automatically.
-  - "Serwer" shows numeric replies (MOTD, WHOIS, `/list`, errors, ...), server
-    notices, invites and notices from services such as NickServ.
-  - Joins, parts, quits, kicks, nick changes, mode and topic changes are shown as
-    grey lines in the affected channels, and the user list follows them.
-  - `/me` actions are shown as `* nick text`, notices as `-nick- text`.
-  - Messages that mention your nickname (as a whole word) get a yellow background.
-  - Channels and private conversations that aren't on screen show unread counts
-    (`#channel (3)` in the list) and each server tab shows the total for that
-    server. Red means a mention or a private message.
-  - mIRC formatting codes are rendered: bold, italic, underline and the 16
-    foreground colours. Background colours and reverse are not drawn; the codes
-    themselves are never shown.
-  - Input field: **Tab** completes nicknames from the current channel (press again
-    to cycle), **Up/Down** browse what you typed in this session. A line starting
-    with `//` sends the text with one leading `/`.
-  - User list with mode prefixes (`~ & @ % +`) and configurable colours. Right-click
-    a user to open a private conversation, request WHOIS, kick, give operator
-    status (+o), or ban ("Zbanuj": sets `+b nick!*@host`, or `nick!*@*` when the host
-    isn't known, then kicks the user).
+- **Several servers at once**: "Serwer → Połącz z…" (also under "IRC Communicator")
+  opens the start screen to connect to another saved server; picking a server that
+  is already connected just shows it. "Serwer → Rozłącz", "Rozłącz z serwerem" in a
+  server's right-click menu, or Ctrl+W on its server entry disconnects only that
+  server (after a confirmation) and removes its channels and conversations. Closing
+  the window disconnects everything.
+- **Main window** (HexChat-style layout):
+  - **Channel switcher**, two modes under "Widok": "Drzewko kanałów" (default, a
+    tree on the left: each server in bold with a status dot — green connected,
+    orange (re)connecting, red disconnected — and its channels and private
+    conversations below) or "Karty na dole" (one row of tabs under the messages:
+    a server, its channels and conversations, then the next server). Unread counts
+    are shown next to each entry: blue for normal messages, red for mentions and
+    private messages. Right-click an entry to leave a channel, show its ban list,
+    close a conversation, join a channel or disconnect. "Okno" has Następny/Poprzedni
+    kanał (Ctrl+PgDn / Ctrl+PgUp) and Zamknij kartę (Ctrl+W). The first channel
+    joined is shown automatically.
+  - **Topic bar** above the messages (can be hidden in "Widok"): the channel topic
+    (edit it and press Enter to set it) and mode buttons T N S I P M B L K. Filled
+    blue means the mode is set; clicking T/N/S/I/P/M toggles `+t +n +s +i +p +m`,
+    B opens the ban list (with an option to remove a ban), L asks for a user limit
+    (empty removes it) and K sets or removes the channel key. Tooltips explain each
+    button.
+  - **Messages** in a fixed-width font and three columns: time, nick (right-aligned,
+    long nicks cut with "…") and the text, which wraps under the text column.
+    Joins show `-->` in green, parts, quits and kicks `<--` in red, actions `*` in
+    purple; your own nick is blue, other nicks use the colours from Preferences.
+    Messages that mention your nickname (as a whole word) get a yellow background.
+    mIRC formatting is rendered (bold, italic, underline, the 16 foreground
+    colours; background colours and reverse are not drawn, the codes themselves
+    are never shown). Inline previews for PNG/JPEG links.
+  - The server entry shows numeric replies (MOTD, WHOIS, `/list`, errors, ...),
+    server notices, invites and notices from services such as NickServ.
+  - **User list** on the right (can be hidden in "Widok") with a header such as
+    "5 osób, 1 op", coloured mode prefixes (`@` green, `%` orange, `+` blue, `~`/`&`
+    purple), away users in grey italics and your own nick in blue. The buttons
+    below act on the selected user: Op, DeOp, Ban (`+b nick!*@host`, or `nick!*@*`
+    when the host isn't known, then kick), Kick, Głos (`+v`), Whois, Prywatna
+    (private conversation) and Ignoruj. The same actions are in the right-click
+    menu.
+  - **Input row**: a button with your current nick (click to change it), the input
+    field and a lag meter ("48 ms", or "—" when not connected; the bar is blue below
+    300 ms, orange below 1 s, red above). The lag is measured every 30 s with a
+    `PING`. **Tab** completes nicknames from the current channel (press again to
+    cycle), **Up/Down** browse what you typed in this session. A line starting with
+    `//` sends the text with one leading `/`.
   - Private conversations open automatically for incoming messages, or with
     `/query`. Away replies are shown in the conversation with that user.
-  - "Kanał" menu: change the topic, toggle protected topic (`+t`) and no external
-    messages (`+n`), set or remove the channel key (`+k`; leave the field empty to
-    remove it), and show the ban list (with an option to remove a ban).
-  - Register the current nickname with NickServ (menu "Serwer" → "Zarejestruj").
-    This sends `REGISTER <password> <email>` and then `CONFIRM <code>`.
-  - Inline previews for PNG/JPEG links posted in a channel.
-  - Nickname colour preferences (menu "Ustawienia" → "Preferencje"), saved in the
-    local database.
+  - "Serwer" menu: Zarejestruj registers the current nickname with NickServ
+    (`REGISTER <password> <email>`, then `CONFIRM <code>`), Lista kanałów requests
+    the channel list (printed in the server buffer), Dołącz do kanału… joins one.
+  - Nickname colour preferences ("Ustawienia → Preferencje"), saved in the local
+    database. The "Widok" choices are saved too.
 - Every window uses the JMetro light theme, with the app's own colours on top.
-- Closing the app ("Wyjście" on the start screen, "JFFX → Wyjdź", or closing the
+- Closing the app ("Wyjście" on the start screen, "IRC Communicator → Wyjdź", or closing the
   window) disconnects from the server first.
 - **Reconnect**: when the connection drops, a message appears in the server tab
   and every channel, and the client reconnects automatically after 5 s, 10 s,
@@ -89,7 +102,7 @@ channel" means the channel on screen.
 | `/join #channel [key]` | Join a channel (`#` is added if it's missing); the key is remembered for re-joining. |
 | `/part [#channel] [reason]` | Leave a channel (default: current channel). |
 | `/msg <nick\|#channel> <text>` | Send a message. |
-| `/query <nick> [text]` | Open a private conversation tab, optionally sending a message. |
+| `/query <nick> [text]` | Open a private conversation, optionally sending a message. |
 | `/me <action>` | Send an action (CTCP ACTION) to the current channel or conversation. |
 | `/notice <target> <text>` | Send a notice. |
 | `/nick <newnick>` | Change your nickname. |
@@ -104,12 +117,12 @@ channel" means the channel on screen.
 | `/ignore [nick]` | Ignore a nick on this server (saved; without a nick: show the list). |
 | `/unignore <nick>` | Stop ignoring a nick. |
 | `/quote <line>`, `/raw <line>` | Send a raw IRC line (echoed with passwords masked). |
-| `/quit [reason]` | Disconnect the selected server; its tab and the application stay open. |
+| `/quit [reason]` | Disconnect the selected server; its entries and the application stay open. |
 | `/reconnect` | Connect again after `/quit` or a failed reconnect. |
 | `/help` | List the commands. |
 
 Commands are case-insensitive. Lines containing CR/LF are rejected. Unknown
-commands show "Nieznana komenda" in the current tab and are not sent.
+commands show "Nieznana komenda" in the current conversation and are not sent.
 
 ## Tech stack
 
@@ -279,7 +292,7 @@ When a channel or conversation opens, the last 200 lines of yesterday's and toda
 log are shown dimmed above a "— wcześniejsza historia —" line.
 
 Settings ("Ustawienia → Preferencje"): "Zapisuj historię rozmów na dysku" (default
-on) and "Zapisuj także zakładkę Serwer" (default off). "Ustawienia → Otwórz folder
+on) and "Zapisuj także zakładkę Serwer" (default off). "IRC Communicator → Otwórz folder
 logów" opens the folder.
 
 **Privacy**: logs contain everything said in your channels and private
@@ -308,7 +321,9 @@ the traffic still contains your conversations, so don't share that log.
   tried with this app.
 - The +t/+n menu items toggle based on the modes the client knows about. They
   don't show the current state.
-- Text typed in the "Serwer" tab is not sent (use `/msg` or `/quote`).
+- Text typed in a server buffer is not sent (use `/msg` or `/quote`).
+- The topic field and mode buttons don't check your channel rights; the server
+  rejects changes you're not allowed to make.
 - Image previews are downloaded on the IRC event thread or the UI thread. A slow
   host can delay the UI for up to the timeout.
 - Message buffers keep the last 2000 lines per conversation in memory; older

@@ -66,15 +66,40 @@ ConnectionManager ──* ServerConnection ── Client (Kitteh) ── IRCHand
 
 ## Chat window
 
-`MainWindowController` shows one tab per connection; the list on the left is the
-selected connection's `conversations()`, and the message list shows the buffer of the
-selected `ConversationKey`. Kitteh `Channel` objects are snapshots, so the current
-state (users, topic, modes) is looked up by name (`ServerConnection.channel(name)`).
-Buffers are trimmed to 2000 lines.
+`fxml/main_window.fxml` + `MainWindowController`, styled by `stylesheet/hexchat.css`
+(on top of JMetro). Layout:
 
-Slash commands: `onEnterKeyPress` → `UserCommand.run(line, this)`. The controller's
-`CommandContext` methods use the selected connection (`irc()` returns its
-`IrcActions`, or one that reports "Brak połączenia z serwerem").
+```
+menu bar (IRC Communicator, Widok, Serwer, Ustawienia, Okno, Pomoc)
+┌ tree ─┬ topic bar: topic field + T N S I P M B L K ┬ user list ┐
+│server │ message list (MessageCell: time │ nick │ text) │ header    │
+│ #chan │ bottom tabs (when "Karty na dole")            │ buttons   │
+└───────┴ input row: nick button, input, lag meter      ┴───────────┘
+```
+
+- The switcher (tree or bottom tabs) is built from `NavModel.build(connections)`;
+  it is only rebuilt when conversations are added or removed, otherwise repainted
+  for unread counts and status dots. Next/previous (Ctrl+PgDn/PgUp) use the same
+  order.
+- `show(key)` puts a conversation of the selected connection on screen: buffer,
+  topic, mode buttons (`ChannelModeState` from the channel's current modes), user
+  list (`PolishPlural` header), nick button and lag meter.
+- Kitteh `Channel` objects are snapshots, so the current state is looked up by name
+  (`ServerConnection.channel(name)`) every time.
+- "Widok" choices are stored in the `setting` table (`view.tree`, `view.users`,
+  `view.topic`).
+- Slash commands: `onEnterKeyPress` → `UserCommand.run(line, this)`. The controller's
+  `CommandContext` methods use the selected connection (`irc()` returns its
+  `IrcActions`, or one that reports "Brak połączenia z serwerem").
+
+## Connection state and lag
+
+`ServerConnection.State` (connecting, connected, reconnecting, disconnected) is set
+by `ConnectionListener` and shown as the server's status dot. The lag meter sends
+`PING :lag<millis>` right after connecting and every 30 s (one shared daemon
+scheduler in `ConnectionManager`); `IRCHandler.onCommand` passes PONGs to
+`ServerConnection.pongReceived`, and `LagMeter` parses the token and picks the
+colour.
 
 ## Threading
 
@@ -111,7 +136,7 @@ server(id INTEGER PRIMARY KEY, name, ip, port, secure)
 user(id → server.id, nickname, alt_nickname, real_name, username, password, channel, auth_method)
 preference(id, color)          -- id 1 holds "prefix:#RRGGBBAA,..." pairs
 ignore_list(server_id → server.id, nick_key, nick)
-setting(key PRIMARY KEY, value) -- log.enabled, log.serverTab
+setting(key PRIMARY KEY, value) -- log.enabled, log.serverTab, view.tree, view.users, view.topic
 ```
 
 `SchemaMigration` adds `secure` (TLS on for port 6697, off otherwise) and

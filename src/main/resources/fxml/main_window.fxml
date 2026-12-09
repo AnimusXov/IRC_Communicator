@@ -1,184 +1,145 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import com.jfoenix.controls.JFXButton?>
-<?import com.jfoenix.controls.JFXListView?>
-<?import com.jfoenix.controls.JFXTabPane?>
 <?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckMenuItem?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.RadioMenuItem?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.control.TextField?>
-<?import javafx.scene.effect.DropShadow?>
-<?import javafx.scene.layout.AnchorPane?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.control.TreeView?>
+<?import javafx.scene.input.KeyCodeCombination?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Font?>
-<?import javafx.scene.text.TextFlow?>
 
-<StackPane fx:id="stackRootPane" xmlns="http://javafx.com/javafx/8.0.171" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.irccom.controller.MainWindowController">
+<StackPane fx:id="stackRootPane" stylesheets="@../stylesheet/hexchat.css" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.irccom.controller.MainWindowController">
     <children>
-        <BorderPane id="borderPaneMainWindow" fx:id="borderPane" maxHeight="1080.0" maxWidth="1920.0" minHeight="600.0" minWidth="1200.0" prefHeight="800.0" prefWidth="1200.0" styleClass="borderPaneMainWindow">
-            <bottom>
-                <HBox alignment="TOP_CENTER" maxHeight="40.0" maxWidth="1.7976931348623157E308" prefHeight="40.0" prefWidth="1200.0" style="-fx-background-color: #1b75bc;">
-                    <children>
-                        <Label fx:id="labelLeftBottom" alignment="BASELINE_CENTER" contentDisplay="CENTER" maxHeight="71.0" maxWidth="1.7976931348623157E308" prefHeight="71.0" prefWidth="200.0" style="-fx-background-color: #1b75bc;" stylesheets="@../stylesheet/basic.css" />
-                        <VBox HBox.hgrow="ALWAYS">
-                            <HBox.margin>
-                                <Insets />
-                            </HBox.margin>
-                            <children>
-                                <TextField fx:id="typeField" alignment="BASELINE_LEFT" cache="true" cacheHint="SPEED" focusTraversable="false" maxWidth="1800.0" minWidth="800.0" onAction="#onEnterKeyPress" prefHeight="20.0" prefWidth="800.0" styleClass="jfxTextField" stylesheets="@../stylesheet/basic.css">
-                                    <font>
-                                        <Font name="Roboto" size="12.0" />
-                                    </font>
-                                    <VBox.margin>
-                                        <Insets bottom="10.0" top="10.0" />
-                                    </VBox.margin>
-                                </TextField>
-                            </children>
-                        </VBox>
-                        <Label fx:id="labelRightBottom" alignment="BASELINE_CENTER" contentDisplay="CENTER" layoutX="10.0" layoutY="10.0" maxHeight="71.0" maxWidth="1.7976931348623157E308" minHeight="30.0" minWidth="200.0" prefHeight="30.0" prefWidth="200.0" style="-fx-background-color: #1b75bc;" stylesheets="@../stylesheet/basic.css">
-                            <font>
-                                <Font name="Roboto Black" size="12.0" />
-                            </font>
-                        </Label>
-                    </children>
-                    <BorderPane.margin>
-                        <Insets />
-                    </BorderPane.margin>
-                </HBox>
-            </bottom>
+        <BorderPane fx:id="borderPane" prefHeight="800.0" prefWidth="1200.0" styleClass="main-window">
+            <top>
+                <MenuBar fx:id="toolbar" styleClass="main-menu">
+                    <menus>
+                        <Menu mnemonicParsing="false" text="IRC Communicator">
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#onConnectToMenuItemClicked" text="Połącz z…" />
+                                <MenuItem mnemonicParsing="false" onAction="#onDisconnectMenuItemClicked" text="Rozłącz" />
+                                <SeparatorMenuItem />
+                                <MenuItem mnemonicParsing="false" onAction="#onOpenLogFolderMenuItemClicked" text="Otwórz folder logów" />
+                                <SeparatorMenuItem />
+                                <MenuItem mnemonicParsing="false" onAction="#onExitMenuItemClicked" text="Wyjdź" />
+                            </items>
+                        </Menu>
+                        <Menu mnemonicParsing="false" text="Widok">
+                            <items>
+                                <RadioMenuItem fx:id="treeModeItem" mnemonicParsing="false" onAction="#onSwitcherModeChanged" text="Drzewko kanałów">
+                                    <toggleGroup>
+                                        <ToggleGroup fx:id="switcherMode" />
+                                    </toggleGroup>
+                                </RadioMenuItem>
+                                <RadioMenuItem fx:id="tabsModeItem" mnemonicParsing="false" onAction="#onSwitcherModeChanged" text="Karty na dole" toggleGroup="$switcherMode" />
+                                <SeparatorMenuItem />
+                                <CheckMenuItem fx:id="showUsersItem" mnemonicParsing="false" onAction="#onViewOptionChanged" text="Pokaż listę użytkowników" />
+                                <CheckMenuItem fx:id="showTopicItem" mnemonicParsing="false" onAction="#onViewOptionChanged" text="Pokaż pasek tematu" />
+                            </items>
+                        </Menu>
+                        <Menu mnemonicParsing="false" text="Serwer">
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#onConnectToMenuItemClicked" text="Połącz z…" />
+                                <MenuItem mnemonicParsing="false" onAction="#onDisconnectMenuItemClicked" text="Rozłącz" />
+                                <SeparatorMenuItem />
+                                <MenuItem mnemonicParsing="false" onAction="#handleNewChannelButton" text="Dołącz do kanału…" />
+                                <MenuItem mnemonicParsing="false" onAction="#onChannelListMenuItemClicked" text="Lista kanałów" />
+                                <MenuItem mnemonicParsing="false" onAction="#onRegisterMenuItemClicked" text="Zarejestruj" />
+                            </items>
+                        </Menu>
+                        <Menu mnemonicParsing="false" text="Ustawienia">
+                            <items>
+                                <MenuItem fx:id="preferenceMenuItem" mnemonicParsing="false" onAction="#onPreferencesMenuItemClicked" text="Preferencje" />
+                            </items>
+                        </Menu>
+                        <Menu mnemonicParsing="false" text="Okno">
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#onNextConversation" text="Następny kanał">
+                                    <accelerator>
+                                        <KeyCodeCombination alt="UP" code="PAGE_DOWN" control="DOWN" meta="UP" shift="UP" shortcut="UP" />
+                                    </accelerator>
+                                </MenuItem>
+                                <MenuItem mnemonicParsing="false" onAction="#onPreviousConversation" text="Poprzedni kanał">
+                                    <accelerator>
+                                        <KeyCodeCombination alt="UP" code="PAGE_UP" control="DOWN" meta="UP" shift="UP" shortcut="UP" />
+                                    </accelerator>
+                                </MenuItem>
+                                <SeparatorMenuItem />
+                                <MenuItem mnemonicParsing="false" onAction="#onCloseConversation" text="Zamknij kartę">
+                                    <accelerator>
+                                        <KeyCodeCombination alt="UP" code="W" control="DOWN" meta="UP" shift="UP" shortcut="UP" />
+                                    </accelerator>
+                                </MenuItem>
+                            </items>
+                        </Menu>
+                        <Menu mnemonicParsing="false" text="Pomoc">
+                            <items>
+                                <MenuItem mnemonicParsing="false" onAction="#onAboutMenuItemClicked" text="O programie" />
+                            </items>
+                        </Menu>
+                    </menus>
+                </MenuBar>
+            </top>
             <left>
-                <VBox maxHeight="1000.0" prefHeight="524.0" prefWidth="200.0" AnchorPane.leftAnchor="2.0" AnchorPane.rightAnchor="2.0" AnchorPane.topAnchor="40.0" BorderPane.alignment="CENTER">
-                    <children>
-                        <ListView fx:id="channelsList" blendMode="MULTIPLY" cache="true" cacheHint="QUALITY" depthTest="ENABLE" focusTraversable="false" maxHeight="1000.0" prefHeight="645.0" prefWidth="200.0" stylesheets="@../stylesheet/channelListView.css" VBox.vgrow="ALWAYS" />
-                        <JFXButton fx:id="addNewChannelButton" buttonType="RAISED" layoutX="10.0" layoutY="10.0" onAction="#handleNewChannelButton" prefHeight="25.0" prefWidth="200.0" style="-fx-background-color: #29b6f6;" text="Dodaj" textFill="WHITE" />
-                    </children>
-                </VBox>
+                <TreeView fx:id="navTree" prefWidth="150.0" showRoot="false" styleClass="nav-tree" />
             </left>
             <center>
-                <VBox prefHeight="736.0" prefWidth="800.0" BorderPane.alignment="CENTER">
+                <VBox styleClass="chat-column">
                     <children>
-                        <JFXListView fx:id="messageJFXListView" cache="true" cacheHint="SPEED" depth="1" focusTraversable="false" maxHeight="1000.0" prefHeight="690.0" prefWidth="800.0" styleClass="jfxListViewMainChat" stylesheets="@../stylesheet/chatListView.css" verticalGap="5.0" VBox.vgrow="ALWAYS">
-                            <opaqueInsets>
-                                <Insets />
-                            </opaqueInsets>
-                        </JFXListView>
+                        <HBox fx:id="topicBar" alignment="CENTER_LEFT" spacing="6.0" styleClass="topic-bar">
+                            <children>
+                                <TextField fx:id="topicField" promptText="Temat kanału" styleClass="topic-field" HBox.hgrow="ALWAYS" />
+                                <HBox fx:id="modeButtons" alignment="CENTER_LEFT" spacing="2.0" styleClass="mode-buttons" />
+                            </children>
+                        </HBox>
+                        <ListView fx:id="messageList" focusTraversable="false" styleClass="chat-list" VBox.vgrow="ALWAYS" />
+                        <TabPane fx:id="bottomTabs" styleClass="bottom-tabs" tabClosingPolicy="UNAVAILABLE" />
+                        <HBox alignment="CENTER_LEFT" spacing="6.0" styleClass="input-row">
+                            <children>
+                                <Button fx:id="nickButton" mnemonicParsing="false" onAction="#onNickButtonClicked" styleClass="nick-button" text="—" />
+                                <TextField fx:id="typeField" onAction="#onEnterKeyPress" styleClass="input-field" HBox.hgrow="ALWAYS" />
+                                <HBox alignment="CENTER_LEFT" spacing="4.0" styleClass="lag-meter">
+                                    <children>
+                                        <StackPane alignment="CENTER_LEFT" styleClass="lag-track">
+                                            <children>
+                                                <Region fx:id="lagBar" styleClass="lag-bar" />
+                                            </children>
+                                        </StackPane>
+                                        <Label fx:id="lagLabel" styleClass="lag-label" text="—" />
+                                    </children>
+                                </HBox>
+                            </children>
+                        </HBox>
                     </children>
                 </VBox>
             </center>
             <right>
-                <VBox maxHeight="1000.0" BorderPane.alignment="CENTER">
+                <VBox fx:id="userPane" prefWidth="130.0" styleClass="user-pane">
                     <children>
-                        <Label fx:id="channelNameLabel" alignment="CENTER" contentDisplay="CENTER" prefWidth="200.0" stylesheets="@../stylesheet/basic.css" />
-                        <JFXListView fx:id="userList" blendMode="MULTIPLY" cache="true" cacheHint="QUALITY" depthTest="ENABLE" focusTraversable="false" maxHeight="1000.0" prefHeight="645.0" prefWidth="200.0" stylesheets="@../stylesheet/usersListView.css" VBox.vgrow="ALWAYS" />
+                        <Label fx:id="usersHeader" maxWidth="Infinity" styleClass="users-header" />
+                        <ListView fx:id="userList" focusTraversable="false" styleClass="user-list" VBox.vgrow="ALWAYS" />
+                        <GridPane fx:id="userButtons" hgap="2.0" styleClass="user-buttons" vgap="2.0">
+                            <padding>
+                                <Insets bottom="4.0" left="4.0" right="4.0" top="4.0" />
+                            </padding>
+                        </GridPane>
                     </children>
                 </VBox>
             </right>
-            <top>
-                <VBox alignment="CENTER" prefHeight="128.0" prefWidth="1200.0" BorderPane.alignment="CENTER">
-                    <children>
-                        <MenuBar fx:id="toolbar" minHeight="30.0" prefHeight="40.0" prefWidth="1200.0" stylesheets="@../stylesheet/toolbar.css">
-                            <menus>
-                                <Menu mnemonicParsing="false" text="JFFX">
-                                    <items>
-                                        <MenuItem id="exitMenuItem" mnemonicParsing="false" onAction="#onExitMenuItemClicked" text="Wyjdź" />
-                                    </items>
-                                </Menu>
-                                <Menu mnemonicParsing="false" text="Ustawienia">
-                                    <items>
-                                        <MenuItem fx:id="preferenceMenuItem" mnemonicParsing="false" onAction="#onPreferencesMenuItemClicked" text="Preferencje" />
-                                        <MenuItem mnemonicParsing="false" onAction="#onOpenLogFolderMenuItemClicked" text="Otwórz folder logów" />
-                                    </items>
-                                </Menu>
-                        <Menu mnemonicParsing="false" text="Serwer">
-                          <items>
-                            <MenuItem mnemonicParsing="false" onAction="#onConnectToMenuItemClicked" text="Połącz z…" />
-                            <MenuItem mnemonicParsing="false" onAction="#onDisconnectMenuItemClicked" text="Rozłącz" />
-                            <MenuItem mnemonicParsing="false" onAction="#onRegisterMenuItemClicked" text="Zarejestruj" />
-                          </items>
-                        </Menu>
-                        <Menu mnemonicParsing="false" text="Kanał">
-                          <items>
-                            <MenuItem id="topicMenuItem" mnemonicParsing="false" onAction="#onTopicMenuItemClicked" text="Zmień Temat" />
-                              <MenuItem mnemonicParsing="false" onAction="#onProtectedTopicMenuItemClicked" text="Tryb Chronionego Tematu" />
-                              <MenuItem mnemonicParsing="false" onAction="#onChannelKeyMenuItemClicked" text="Ustaw Hasło" />
-                              <MenuItem mnemonicParsing="false" onAction="#onNoExternalMessagesMenuItemClicked" text="Żadnych Wiadomości z Zewnątrz" />
-                              <MenuItem mnemonicParsing="false" onAction="#onBannedMenuItemClicked" text="Lista Zbanowanych Użytkowników" />
-                          </items>
-                        </Menu>
-                                <Menu mnemonicParsing="false" text="Pomoc">
-                                    <items>
-                                        <MenuItem mnemonicParsing="false" onAction="#onAboutMenuItemClicked" text="O programie" />
-                                    </items>
-                                </Menu>
-                            </menus>
-                        </MenuBar>
-                        <HBox alignment="CENTER" fillHeight="false" prefHeight="70.0" prefWidth="1200.0" VBox.vgrow="ALWAYS">
-                            <children>
-                                <TextFlow prefWidth="200.0">
-                                    <children>
-                                        <Label fx:id="serverNameLabel" alignment="BASELINE_CENTER" minHeight="35.0" prefHeight="70.0" prefWidth="200.0" stylesheets="@../stylesheet/basic.css">
-                                            <padding>
-                                                <Insets top="20.0" />
-                                            </padding>
-                                        </Label>
-                                    </children>
-                                </TextFlow>
-                                <StackPane alignment="BASELINE_CENTER" maxHeight="-Infinity" minHeight="35.0" prefHeight="70.0" prefWidth="800.0" style="-fx-background-color: #1b75bc;" HBox.hgrow="ALWAYS">
-                                    <children>
-                                        <JFXTabPane fx:id="upperTabPane" maxHeight="-Infinity" minHeight="47.0" prefHeight="60.0" prefWidth="800.0" stylesheets="@../stylesheet/tabPane.css" tabClosingPolicy="ALL_TABS" tabMaxHeight="35.0" tabMinHeight="35.0" StackPane.alignment="BASELINE_CENTER">
-                                            <effect>
-                                                <DropShadow />
-                                            </effect>
-                                            <opaqueInsets>
-                                                <Insets />
-                                            </opaqueInsets>
-                                            <StackPane.margin>
-                                                <Insets />
-                                            </StackPane.margin>
-                                        </JFXTabPane>
-                                    </children>
-                           <padding>
-                              <Insets top="15.0" />
-                           </padding>
-                                </StackPane>
-                                <Label fx:id="usersTableLabel" alignment="BASELINE_CENTER" minHeight="35.0" prefHeight="70.0" prefWidth="200.0" stylesheets="@../stylesheet/basic.css">
-                                    <font>
-                                        <Font name="Roboto Black" size="12.0" />
-                                    </font>
-                                    <opaqueInsets>
-                                        <Insets />
-                                    </opaqueInsets>
-                                    <padding>
-                                        <Insets top="20.0" />
-                                    </padding>
-                                </Label>
-                            </children>
-                        </HBox>
-                        <HBox alignment="BASELINE_CENTER" fillHeight="false" prefHeight="40.0" prefWidth="1200.0" style="-fx-background-color: #1b75bc;">
-                            <children>
-                                <TextFlow textAlignment="CENTER">
-                                    <children>
-                                        <Label id="motdLabelCSS" fx:id="motdLabel" alignment="BASELINE_CENTER" contentDisplay="CENTER" maxWidth="1.7976931348623157E308" minHeight="15.0" prefHeight="42.0" prefWidth="800.0" style="-fx-background-color: #1b75bc;" stylesheets="@../stylesheet/basic.css" wrapText="true">
-                                            <font>
-                                                <Font name="Roboto Black" size="12.0" />
-                                            </font>
-                                            <padding>
-                                                <Insets bottom="5.0" />
-                                            </padding>
-                                        </Label>
-                                    </children>
-                                </TextFlow>
-                            </children>
-                        </HBox>
-                    </children>
-                </VBox>
-            </top>
         </BorderPane>
     </children>
 </StackPane>
